@@ -1,0 +1,101 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 760" width="1280" height="760" role="img" aria-label="Panoramica dell'architettura RemoteSqlite">
+  <defs>
+    <marker id="arrow" markerWidth="10" markerHeight="10" refX="9" refY="3" orient="auto" markerUnits="strokeWidth">
+      <path d="M0,0 L0,6 L9,3 z" fill="#6366f1"/>
+    </marker>
+  </defs>
+
+  <rect width="1280" height="760" fill="#f1f5f9"/>
+  <g font-family="Segoe UI, Arial, sans-serif">
+    <text x="40" y="48" font-size="27" font-weight="700" fill="#0f172a">RemoteSqlite — panoramica dell'architettura</text>
+    <text x="40" y="75" font-size="14" fill="#64748b">Stesso provider ADO.NET, tre trasporti diversi. La logica di esecuzione SQLite è condivisa.</text>
+
+    <!-- Client -->
+    <rect x="60" y="140" width="230" height="96" rx="14" fill="#0f172a"/>
+    <text x="175" y="178" text-anchor="middle" font-size="16" font-weight="700" fill="#ffffff">Applicazione client</text>
+    <text x="175" y="204" text-anchor="middle" font-size="13" fill="#cbd5e1">ADO.NET / Entity Framework Core</text>
+    <text x="175" y="224" text-anchor="middle" font-size="12" fill="#94a3b8">RemoteSqliteConnection</text>
+
+    <!-- Transport selection -->
+    <rect x="370" y="140" width="250" height="96" rx="14" fill="#4f46e5"/>
+    <text x="495" y="178" text-anchor="middle" font-size="16" font-weight="700" fill="#ffffff">Scelta del trasporto</text>
+    <text x="495" y="204" text-anchor="middle" font-size="13" fill="#e0e7ff">dalla connection string</text>
+    <text x="495" y="224" text-anchor="middle" font-size="12" fill="#c7d2fe">Tcp / Pipe / Local</text>
+
+    <line x1="290" y1="188" x2="370" y2="188" stroke="#6366f1" stroke-width="3" marker-end="url(#arrow)"/>
+
+    <!-- Local -->
+    <rect x="710" y="70" width="250" height="88" rx="14" fill="#0f172a"/>
+    <text x="835" y="105" text-anchor="middle" font-size="15" font-weight="700" fill="#ffffff">RemoteSqlite.Engine</text>
+    <text x="835" y="130" text-anchor="middle" font-size="12" fill="#cbd5e1">SqliteSession — Microsoft.Data.Sqlite</text>
+
+    <rect x="1030" y="70" width="210" height="88" rx="14" fill="#ecfdf5" stroke="#10b981" stroke-width="2"/>
+    <text x="1135" y="105" text-anchor="middle" font-size="15" font-weight="700" fill="#065f46">File SQLite locale</text>
+    <text x="1135" y="130" text-anchor="middle" font-size="12" fill="#047857">nessun socket, nessun server</text>
+
+    <line x1="620" y1="165" x2="710" y2="114" stroke="#6366f1" stroke-width="3" marker-end="url(#arrow)"/>
+    <text x="640" y="128" font-size="12" fill="#4338ca">Local</text>
+    <line x1="960" y1="114" x2="1030" y2="114" stroke="#10b981" stroke-width="3" marker-end="url(#arrow)"/>
+
+    <!-- TCP / Pipe -->
+    <rect x="710" y="205" width="250" height="80" rx="14" fill="#0f172a"/>
+    <text x="835" y="238" text-anchor="middle" font-size="15" font-weight="700" fill="#ffffff">Listener TCP</text>
+    <text x="835" y="263" text-anchor="middle" font-size="12" fill="#cbd5e1">porta 5555 · TCP</text>
+
+    <rect x="710" y="315" width="250" height="80" rx="14" fill="#0f172a"/>
+    <text x="835" y="348" text-anchor="middle" font-size="15" font-weight="700" fill="#ffffff">Named pipe</text>
+    <text x="835" y="373" text-anchor="middle" font-size="12" fill="#cbd5e1">\\.\pipe\remotesqlite</text>
+
+    <line x1="620" y1="200" x2="710" y2="245" stroke="#6366f1" stroke-width="3" marker-end="url(#arrow)"/>
+    <text x="635" y="218" font-size="12" fill="#4338ca">Tcp</text>
+    <line x1="620" y1="220" x2="710" y2="355" stroke="#6366f1" stroke-width="3" marker-end="url(#arrow)"/>
+    <text x="635" y="300" font-size="12" fill="#4338ca">Pipe</text>
+
+    <!-- Server side -->
+    <rect x="1030" y="205" width="210" height="190" rx="14" fill="#312e81" stroke="#6366f1" stroke-width="2"/>
+    <text x="1135" y="242" text-anchor="middle" font-size="15" font-weight="700" fill="#ffffff">RemoteSqlite.Server</text>
+    <text x="1135" y="268" text-anchor="middle" font-size="12" fill="#c7d2fe">SessionHandler per connessione</text>
+    <line x1="1050" y1="286" x2="1220" y2="286" stroke="#6366f1" stroke-width="1"/>
+    <text x="1135" y="312" text-anchor="middle" font-size="12" fill="#e0e7ff">DatabaseManager per file</text>
+    <text x="1135" y="336" text-anchor="middle" font-size="12" fill="#e0e7ff">coda · flag · statistiche</text>
+    <text x="1135" y="360" text-anchor="middle" font-size="12" fill="#e0e7ff">WAL · idle timeout</text>
+    <text x="1135" y="382" text-anchor="middle" font-size="11" fill="#a5b4fc">usa lo stesso Engine</text>
+
+    <line x1="960" y1="245" x2="1030" y2="275" stroke="#6366f1" stroke-width="3" marker-end="url(#arrow)"/>
+    <line x1="960" y1="355" x2="1030" y2="325" stroke="#6366f1" stroke-width="3" marker-end="url(#arrow)"/>
+
+    <rect x="1030" y="435" width="210" height="82" rx="14" fill="#ecfdf5" stroke="#10b981" stroke-width="2"/>
+    <text x="1135" y="470" text-anchor="middle" font-size="15" font-weight="700" fill="#065f46">File SQLite sul server</text>
+    <text x="1135" y="495" text-anchor="middle" font-size="12" fill="#047857">disco locale, non condivisioni</text>
+    <line x1="1135" y1="395" x2="1135" y2="435" stroke="#10b981" stroke-width="3" marker-end="url(#arrow)"/>
+
+    <!-- Admin -->
+    <rect x="370" y="485" width="250" height="110" rx="14" fill="#0f172a"/>
+    <text x="495" y="522" text-anchor="middle" font-size="15" font-weight="700" fill="#ffffff">Console Blazor Server</text>
+    <text x="495" y="548" text-anchor="middle" font-size="12" fill="#cbd5e1">Kestrel · HTTPS · cookie auth</text>
+    <text x="495" y="572" text-anchor="middle" font-size="12" fill="#cbd5e1">Panoramica · Database · Impostazioni</text>
+
+    <rect x="710" y="485" width="250" height="110" rx="14" fill="#fef3c7" stroke="#f59e0b" stroke-width="2"/>
+    <text x="835" y="522" text-anchor="middle" font-size="15" font-weight="700" fill="#92400e">SQLite di sistema</text>
+    <text x="835" y="548" text-anchor="middle" font-size="12" fill="#b45309">impostazioni runtime · flag DB</text>
+    <text x="835" y="572" text-anchor="middle" font-size="12" fill="#b45309">utenti admin con password hashate</text>
+
+    <line x1="620" y1="540" x2="710" y2="540" stroke="#f59e0b" stroke-width="3" marker-end="url(#arrow)"/>
+    <line x1="960" y1="540" x2="1030" y2="500" stroke="#f59e0b" stroke-width="3" marker-end="url(#arrow)"/>
+    <text x="965" y="525" font-size="12" fill="#b45309">hot reload</text>
+    <line x1="495" y1="485" x2="495" y2="400" stroke="#6366f1" stroke-width="3" marker-end="url(#arrow)"/>
+    <line x1="495" y1="400" x2="1030" y2="330" stroke="#6366f1" stroke-width="3" stroke-dasharray="6 5" marker-end="url(#arrow)"/>
+    <text x="640" y="388" font-size="12" fill="#4338ca">HTTPS + SignalR (/hubs/stats)</text>
+
+    <!-- Legend -->
+    <rect x="40" y="660" width="1200" height="64" rx="12" fill="#ffffff" stroke="#e2e8f0"/>
+    <rect x="60" y="682" width="16" height="16" rx="4" fill="#0f172a"/>
+    <text x="86" y="696" font-size="13" fill="#334155">Componenti software</text>
+    <rect x="250" y="682" width="16" height="16" rx="4" fill="#ecfdf5" stroke="#10b981"/>
+    <text x="276" y="696" font-size="13" fill="#334155">File SQLite</text>
+    <rect x="410" y="682" width="16" height="16" rx="4" fill="#fef3c7" stroke="#f59e0b"/>
+    <text x="436" y="696" font-size="13" fill="#334155">Configurazione a caldo</text>
+    <line x1="650" y1="690" x2="710" y2="690" stroke="#6366f1" stroke-width="3" marker-end="url(#arrow)"/>
+    <text x="722" y="696" font-size="13" fill="#334155">Flusso di richiesta / aggiornamento</text>
+  </g>
+</svg>

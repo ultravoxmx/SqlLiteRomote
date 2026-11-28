@@ -23,6 +23,27 @@ l'unico processo che apre il file SQLite.
 | `RemoteSqlite.Server` | app ASP.NET Core / .NET tool | listener TCP e named pipe, sessioni, gestore per database, WAL, console di amministrazione Blazor Server |
 | `RemoteSqlite.Tests` | xUnit | test di framing, connection string e end-to-end client/server |
 
+## Architettura
+
+I diagrammi sono in formato SVG vettoriale nella cartella `docs/` e sono renderizzati
+direttamente da GitHub.
+
+**Panoramica dei componenti e dei tre trasporti**
+
+![Panoramica dell'architettura](docs/architecture-overview.svg)
+
+**Flusso di una richiesta, dalla scelta del trasporto alle risposte**
+
+![Flusso di una richiesta](docs/request-flow.svg)
+
+**Struttura interna del gestore di un database**
+
+![DatabaseManager](docs/database-manager.svg)
+
+**Console di amministrazione, SignalR e impostazioni a caldo**
+
+![Console di amministrazione](docs/admin-console.svg)
+
 ## Cosa è implementato (versione minima delle specifiche)
 
 - framing a 4 byte big-endian + JSON con `version`, `requestId` e `type`;
