@@ -1,0 +1,58 @@
+@inherits LayoutComponentBase
+
+<div class="app-shell">
+    <aside class="sidebar">
+        <div class="brand">
+            <div class="brand-mark">RS</div>
+            <div class="brand-text">
+                <strong>RemoteSqlite</strong>
+                <small>Admin console</small>
+            </div>
+        </div>
+
+        <nav class="nav">
+            <NavLink href="/" Match="NavLinkMatch.All" class="nav-item">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3h8v8H3V3zm10 0h8v5h-8V3zM3 13h8v8H3v-8zm10 3h8v5h-8v-5z" /></svg>
+                <span>Panoramica</span>
+            </NavLink>
+            <NavLink href="/databases" class="nav-item">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3c-4.4 0-8 1.3-8 3s3.6 3 8 3 8-1.3 8-3-3.6-3-8-3zm-8 6v4c0 1.7 3.6 3 8 3s8-1.3 8-3V9c-1.4.9-4.4 1.5-8 1.5S5.4 9.9 4 9zm0 6v4c0 1.7 3.6 3 8 3s8-1.3 8-3v-4c-1.4.9-4.4 1.5-8 1.5S5.4 15.9 4 15z" /></svg>
+                <span>Database</span>
+            </NavLink>
+            <NavLink href="/settings" class="nav-item">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.4 13a7.8 7.8 0 0 0 0-2l2-1.6-2-3.4-2.5 1a7.6 7.6 0 0 0-1.7-1L15 3H9l-.2 2a7.6 7.6 0 0 0-1.7 1l-2.5-1-2 3.4L4.6 11a7.8 7.8 0 0 0 0 2l-2 1.6 2 3.4 2.5-1a7.6 7.6 0 0 0 1.7 1L9 21h6l.2-2a7.6 7.6 0 0 0 1.7-1l2.5 1 2-3.4-2-1.6zM12 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z" /></svg>
+                <span>Impostazioni</span>
+            </NavLink>
+        </nav>
+
+        <div class="sidebar-footer">
+            <span class="dot"></span> Servizio attivo
+        </div>
+    </aside>
+
+    <div class="main-area">
+        <header class="topbar">
+            <div class="crumb">Console di amministrazione</div>
+            <AuthorizeView>
+                <Authorized>
+                    <div class="user">
+                        <span class="avatar">@Initial(context.User.Identity?.Name)</span>
+                        <span class="user-name">@context.User.Identity?.Name</span>
+                    </div>
+                    <form method="post" action="/account/logout">
+                        <button type="submit" class="btn-ghost">Esci</button>
+                    </form>
+                </Authorized>
+            </AuthorizeView>
+        </header>
+
+        <main class="content">
+            @Body
+        </main>
+    </div>
+</div>
+
+@code {
+    private static string Initial(string? name) =>
+        string.IsNullOrEmpty(name) ? "?" : char.ToUpperInvariant(name[0]).ToString();
+}

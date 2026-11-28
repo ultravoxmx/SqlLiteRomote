@@ -1,0 +1,12 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="SqlTest/SqlTest.csproj" Id="067bacdc-fe9d-4a50-8040-cd6ad17ac4be" />
+    <Project Path="src/RemoteSqlite.Engine/RemoteSqlite.Engine.csproj" />
+    <Project Path="src/RemoteSqlite.Protocol/RemoteSqlite.Protocol.csproj" />
+    <Project Path="src/RemoteSqlite.Server/RemoteSqlite.Server.csproj" />
+    <Project Path="src/RemoteSqlite/RemoteSqlite.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/RemoteSqlite.Tests/RemoteSqlite.Tests.csproj" />
+  </Folder>
+</Solution>

@@ -1,0 +1,57 @@
+@page "/login"
+@attribute [AllowAnonymous]
+@layout EmptyLayout
+@inject IAntiforgery Antiforgery
+@inject IHttpContextAccessor HttpContextAccessor
+
+<div class="login-card">
+    <div class="login-brand">
+        <div class="brand-mark large">RS</div>
+        <h1>RemoteSqlite</h1>
+        <p>Console di amministrazione</p>
+    </div>
+
+    @if (!string.IsNullOrEmpty(_error))
+    {
+        <div class="banner banner-error">Utente o password non validi.</div>
+    }
+
+    <form method="post" action="/account/login">
+        <input type="hidden" name="__RequestVerificationToken" value="@_token" />
+
+        <div class="field login-field">
+            <label for="username">Utente</label>
+            <div class="input-wrap">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 12a5 5 0 1 0 0-10 5 5 0 0 0 0 10zm0 2c-4.4 0-8 2.2-8 5v3h16v-3c0-2.8-3.6-5-8-5z" /></svg>
+                <input id="username" name="username" autocomplete="username" placeholder="nome utente" required />
+            </div>
+        </div>
+
+        <div class="field login-field">
+            <label for="password">Password</label>
+            <div class="input-wrap">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17 9V7a5 5 0 0 0-10 0v2H5v12h14V9h-2zM9 7a3 3 0 0 1 6 0v2H9V7z" /></svg>
+                <input id="password" name="password" type="password" autocomplete="current-password" placeholder="password" required />
+            </div>
+        </div>
+
+        <button type="submit" class="btn btn-primary btn-block">Accedi</button>
+    </form>
+
+    <div class="login-foot">Accesso riservato agli amministratori del servizio.</div>
+</div>
+
+@code {
+    private string _token = string.Empty;
+    private string? _error;
+
+    protected override void OnInitialized()
+    {
+        HttpContext? context = HttpContextAccessor.HttpContext;
+        if (context is not null)
+        {
+            _token = Antiforgery.GetAndStoreTokens(context).RequestToken ?? string.Empty;
+            _error = context.Request.Query["error"].ToString();
+        }
+    }
+}

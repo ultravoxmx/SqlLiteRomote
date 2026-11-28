@@ -1,0 +1,132 @@
+@page "/settings"
+@attribute [Authorize]
+@rendermode InteractiveServer
+@inject ISettingsStore Store
+@inject ServerOptions Server
+@inject AdminOptions Admin
+
+<div class="page-head">
+    <div>
+        <h1>Impostazioni</h1>
+        <p>Modifiche applicate a caldo, senza riavviare il servizio</p>
+    </div>
+</div>
+
+@if (_message is not null)
+{
+    <div class="banner @(_messageOk ? "banner-ok" : "banner-error")">@_message</div>
+}
+
+<div class="settings-grid">
+    <section class="panel">
+        <div class="panel-head">
+            <div>
+                <h2>Code e timeout</h2>
+                <small>Comportamento delle richieste in attesa</small>
+            </div>
+        </div>
+        <div class="panel-body form-grid">
+            <div class="field">
+                <label for="queue-timeout">Timeout della coda (s)</label>
+                <InputNumber id="queue-timeout" @bind-Value="_draft.QueueTimeoutSeconds" />
+                <small>Richiesta in attesa oltre questo limite → SQLITE_BUSY</small>
+            </div>
+            <div class="field">
+                <label for="transaction-timeout">Timeout transazione (s)</label>
+                <InputNumber id="transaction-timeout" @bind-Value="_draft.TransactionTimeoutSeconds" />
+                <small>Durata massima di una transazione aperta</small>
+            </div>
+            <div class="field">
+                <label for="idle-timeout">Chiusura gestore inattivo (s)</label>
+                <InputNumber id="idle-timeout" @bind-Value="_draft.ManagerIdleTimeoutSeconds" />
+                <small>Il gestore di un database viene rilasciato dopo questo tempo</small>
+            </div>
+        </div>
+    </section>
+
+    <section class="panel">
+        <div class="panel-head">
+            <div>
+                <h2>Trasferimento e cache</h2>
+                <small>Quantità di dati inviati al client</small>
+            </div>
+        </div>
+        <div class="panel-body form-grid">
+            <div class="field">
+                <label for="row-block">Righe per blocco</label>
+                <InputNumber id="row-block" @bind-Value="_draft.RowBlockSize" />
+                <small>Righe raggruppate in ogni messaggio di risultato</small>
+            </div>
+            <div class="field">
+                <label for="cache-size">Risposte in cache</label>
+                <InputNumber id="cache-size" @bind-Value="_draft.MaxCachedResponses" />
+                <small>0 disattiva la deduplicazione delle richieste</small>
+            </div>
+        </div>
+    </section>
+</div>
+
+<section class="panel">
+    <div class="panel-head">
+        <div>
+            <h2>Salva impostazioni</h2>
+            <small>Le nuove richieste useranno subito i valori aggiornati</small>
+        </div>
+    </div>
+    <div class="panel-body">
+        <EditForm Model="_draft" OnValidSubmit="SaveSettings">
+            <button type="submit" class="btn btn-primary">Salva modifiche</button>
+        </EditForm>
+    </div>
+</section>
+
+<section class="panel">
+    <div class="panel-head">
+        <div>
+            <h2>Informazioni servizio</h2>
+            <small>Questi valori richiedono il riavvio per essere modificati</small>
+        </div>
+    </div>
+    <div class="panel-body">
+        <div class="info-grid">
+            <div><span>Listener dati</span><strong>@Server.BindAddress:@Server.Port</strong></div>
+            <div><span>Console admin</span><strong>https://@Admin.BindAddress:@Admin.Port</strong></div>
+            <div><span>Cartella database</span><strong class="wrap">@Server.DatabaseDirectory</strong></div>
+            <div><span>DB di sistema</span><strong class="wrap">@Server.SystemDatabasePath</strong></div>
+            <div><span>Named pipe</span><strong>@(Server.EnableNamedPipes ? Server.PipeName : "disattivata")</strong></div>
+            <div><span>Autenticazione client</span><strong>@(Server.Token is null ? "nessuna" : "token attivo")</strong></div>
+        </div>
+    </div>
+</section>
+
+@code {
+    private RuntimeSettings _draft = new();
+    private string? _message;
+    private bool _messageOk;
+
+    protected override void OnInitialized() => _draft = Store.GetSettings();
+
+    private void SaveSettings()
+    {
+        try
+        {
+            RuntimeSettings draft = _draft.Clone();
+            Store.UpdateSettings(settings =>
+            {
+                settings.QueueTimeoutSeconds = draft.QueueTimeoutSeconds;
+                settings.TransactionTimeoutSeconds = draft.TransactionTimeoutSeconds;
+                settings.RowBlockSize = draft.RowBlockSize;
+                settings.MaxCachedResponses = draft.MaxCachedResponses;
+                settings.ManagerIdleTimeoutSeconds = draft.ManagerIdleTimeoutSeconds;
+            });
+
+            _message = "Impostazioni salvate. Le modifiche valgono dalle prossime richieste.";
+            _messageOk = true;
+        }
+        catch (Exception exception)
+        {
+            _message = exception.Message;
+            _messageOk = false;
+        }
+    }
+}

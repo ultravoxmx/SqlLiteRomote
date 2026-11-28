@@ -1,0 +1,130 @@
+@page "/databases"
+@attribute [Authorize]
+@rendermode InteractiveServer
+@implements IDisposable
+@inject ConsoleStatsService Stats
+@inject ISettingsStore Settings
+
+<div class="page-head">
+    <div>
+        <h1>Database</h1>
+        <p>Gestione dei file SQLite esposti dal server</p>
+    </div>
+    <span class="count-badge">@Stats.Statuses.Length database</span>
+</div>
+
+@if (Stats.ConnectionError is not null)
+{
+    <div class="banner banner-warn">SignalR non connesso: @Stats.ConnectionError</div>
+}
+
+<section class="panel">
+    <div class="panel-head">
+        <div>
+            <h2>Elenco e statistiche</h2>
+            <small>I dati si aggiornano automaticamente ogni secondo</small>
+        </div>
+    </div>
+    <div class="panel-body table-scroll">
+        @if (Stats.Statuses.Length == 0)
+        {
+            <div class="empty">Nessun database trovato nella cartella configurata.</div>
+        }
+        else
+        {
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>Database</th>
+                        <th>Stato</th>
+                        <th>Dimensione</th>
+                        <th>Richieste</th>
+                        <th>Traffico in / out</th>
+                        <th>Code</th>
+                        <th>Letture / Scritture</th>
+                        <th>Attesa</th>
+                        <th>SELECT parallele</th>
+                        <th></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (DatabaseStatus item in Stats.Statuses)
+                    {
+                        <tr class="@(item.IsRunning ? string.Empty : "row-stopped")">
+                            <td>
+                                <div class="db-name">@item.DisplayName</div>
+                                <div class="db-path" title="@item.Path">@item.Path</div>
+                            </td>
+                            <td>
+                                <span class="state @(item.IsRunning ? "state-on" : "state-off")">
+                                    <i></i>@(item.IsRunning ? "Attivo" : "Fermato")
+                                </span>
+                            </td>
+                            <td>@AdminFormat.Bytes(item.FileSizeBytes)</td>
+                            <td>@AdminFormat.Count(item.Stats.RequestsIn)</td>
+                            <td>
+                                <span class="mono">@AdminFormat.Bytes(item.Stats.BytesIn)</span>
+                                <span class="muted"> / </span>
+                                <span class="mono">@AdminFormat.Bytes(item.Stats.BytesOut)</span>
+                            </td>
+                            <td>
+                                <span class="pill">@item.Stats.Queued</span>
+                                <span class="muted"> / </span>
+                                <span class="pill pill-blue">@item.Stats.Running</span>
+                            </td>
+                            <td>
+                                <span class="mono">@AdminFormat.Count(item.Stats.Reads)</span>
+                                <span class="muted"> / </span>
+                                <span class="mono">@AdminFormat.Count(item.Stats.Writes)</span>
+                            </td>
+                            <td>@item.Stats.AverageWaitMs.ToString("0.#") ms</td>
+                            <td>
+                                <label class="switch" title="Esegue le SELECT in parallelo quando attivo">
+                                    <input type="checkbox"
+                                           checked="@item.ParallelSelect"
+                                           @onchange="@(args => SetParallel(item, bool.Parse(args.Value?.ToString() ?? "false")))" />
+                                    <span class="slider"></span>
+                                </label>
+                            </td>
+                            <td>
+                                <button class="btn @(item.IsRunning ? "btn-danger" : "btn-success")"
+                                        @onclick="@(() => ToggleRunning(item))">
+                                    @(item.IsRunning ? "Ferma" : "Avvia")
+                                </button>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        }
+    </div>
+</section>
+
+<div class="hint">
+    Le modifiche valgono dalle richieste successive: le operazioni già in corso non vengono interrotte.
+    <strong>Ferma</strong> rifiuta le nuove richieste di quel database, senza fermare il servizio.
+</div>
+
+@code {
+    protected override async Task OnInitializedAsync()
+    {
+        Stats.Updated += OnUpdated;
+        await Stats.StartAsync();
+    }
+
+    private void ToggleRunning(DatabaseStatus item)
+    {
+        Settings.UpdateDatabase(item.Path, setting => setting.IsRunning = !setting.IsRunning);
+        Stats.Refresh();
+    }
+
+    private void SetParallel(DatabaseStatus item, bool enabled)
+    {
+        Settings.UpdateDatabase(item.Path, setting => setting.ParallelSelect = enabled);
+        Stats.Refresh();
+    }
+
+    private void OnUpdated() => _ = InvokeAsync(StateHasChanged);
+
+    public void Dispose() => Stats.Updated -= OnUpdated;
+}
