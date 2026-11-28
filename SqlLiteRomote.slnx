@@ -1,7 +1,11 @@
 <Solution>
+  <Folder Name="/samples/">
+    <Project Path="samples/RemoteSqlite.EfCoreServerClient/RemoteSqlite.EfCoreServerClient.csproj" />
+  </Folder>
   <Folder Name="/src/">
     <Project Path="SqlTest/SqlTest.csproj" Id="067bacdc-fe9d-4a50-8040-cd6ad17ac4be" />
     <Project Path="src/RemoteSqlite.Engine/RemoteSqlite.Engine.csproj" />
+    <Project Path="src/RemoteSqlite.EntityFrameworkCore/RemoteSqlite.EntityFrameworkCore.csproj" />
     <Project Path="src/RemoteSqlite.Protocol/RemoteSqlite.Protocol.csproj" />
     <Project Path="src/RemoteSqlite.Server/RemoteSqlite.Server.csproj" />
     <Project Path="src/RemoteSqlite/RemoteSqlite.csproj" />

@@ -122,6 +122,33 @@ dotnet run --project SqlTest/SqlTest.csproj -- \
   --transport pipe --pipe remotesqlite --database efcore.db
 ```
 
+### Client EF Core completo (TCP, named pipe e locale)
+
+`samples/RemoteSqlite.EfCoreServerClient` è un programma autonomo che usa `UseRemoteSqlite()`:
+crea lo schema con `EnsureCreatedAsync()`, inserisce e aggiorna una riga con `SaveChangesAsync()`
+e legge con una query LINQ. Funziona con tutte e tre le modalità di trasporto.
+
+Con il server avviato come sopra:
+
+```bash
+dotnet run --project samples/RemoteSqlite.EfCoreServerClient -- \
+  --server 127.0.0.1 --port 5555 --database efcore-demo.db
+```
+
+Su named pipe:
+
+```bash
+dotnet run --project samples/RemoteSqlite.EfCoreServerClient -- \
+  --transport pipe --server . --pipe remotesqlite --database efcore-demo.db
+```
+
+In locale, senza avviare il server:
+
+```bash
+dotnet run --project samples/RemoteSqlite.EfCoreServerClient -- \
+  --transport local --database "C:\dati\efcore-demo.db"
+```
+
 ## Pacchetti NuGet
 
 ```bash
@@ -320,7 +347,8 @@ Il metodo configura `UseSqlite` con una `RemoteSqliteConnection` e sostituisce
 `EnsureDeletedAsync()` elimina il file solo in modalità locale; con TCP e named pipe resta
 non supportato perché il file appartiene al server.
 
-Esempi funzionanti: `SqlTest/Program.cs` e `samples/RemoteSqlite.EfCoreClient`.
+Esempi funzionanti: `SqlTest/Program.cs`, `samples/RemoteSqlite.EfCoreClient` e
+`samples/RemoteSqlite.EfCoreServerClient` (quest'ultimo usa `UseRemoteSqlite()`).
 Il provider EF per SQLite può ancora fare cast a `SqliteConnection` per funzioni specifiche
 (funzioni definite dall'utente, estensioni): in quel caso vanno disattivate.
 
