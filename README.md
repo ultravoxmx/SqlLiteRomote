@@ -48,6 +48,10 @@ direttamente da GitHub.
 
 ![Console di amministrazione](docs/admin-console.svg)
 
+**Admin console — Overview dashboard**
+
+![Admin console dashboard](docs/admin-dashboard.png)
+
 ## Cosa è implementato (versione minima delle specifiche)
 
 - framing a 4 byte big-endian + JSON con `version`, `requestId` e `type`;
