@@ -300,6 +300,22 @@ comandi, parametri, lettori e transazioni a Microsoft.Data.Sqlite tramite
 non si applicano perché il server non è coinvolto. I blocchi di righe usano il valore
 predefinito di 256 righe.
 
+### Split delle query (client)
+
+`UseQuerySplittingBehavior` è un'opzione di EF Core **lato client**: il server riceve solo il
+SQL già generato e non può attivarla. Puoi configurarla direttamente nella connection string,
+senza scrivere nulla nel DbContext:
+
+```
+Data Source=app.db;QuerySplitting=Split
+Transport=tcp;Server=miohost;Port=5555;Database=app.db;QuerySplitting=Split
+```
+
+Valori: `Auto` (default, nessuna modifica), `Single` (`SingleQuery`), `Split` (`SplitQuery`).
+`UseRemoteSqlite()` legge la chiave e applica il comportamento in automatico; la chiave non
+viene passata a Microsoft.Data.Sqlite né al server. Per una singola query puoi comunque usare
+`.AsSplitQuery()`.
+
 ## Uso lato client
 
 ```csharp

@@ -157,7 +157,13 @@ public sealed class RemoteSqliteDataReader : DbDataReader
 
     public override bool IsDBNull(int ordinal) => CurrentValue(ordinal) is DBNull;
 
-    public override bool GetBoolean(int ordinal) => (bool)CurrentValue(ordinal);
+    public override bool GetBoolean(int ordinal)
+    {
+        object value = CurrentValue(ordinal);
+        return value is long integer
+            ? integer != 0
+            : Convert.ToBoolean(value, CultureInfo.InvariantCulture);
+    }
 
     public override byte GetByte(int ordinal) => Convert.ToByte(CurrentValue(ordinal));
 

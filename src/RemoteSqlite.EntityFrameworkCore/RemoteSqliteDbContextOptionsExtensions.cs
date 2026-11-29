@@ -16,13 +16,32 @@ public static class RemoteSqliteDbContextOptionsExtensions
     /// </summary>
     public static DbContextOptionsBuilder UseRemoteSqlite(
         this DbContextOptionsBuilder optionsBuilder,
-        string connectionString)
+        string connectionString,
+        Action<SqliteDbContextOptionsBuilder>? sqliteOptionsAction = null)
     {
         ArgumentNullException.ThrowIfNull(optionsBuilder);
         ArgumentException.ThrowIfNullOrWhiteSpace(connectionString);
 
+        RemoteSqliteQuerySplitting splitting =
+            RemoteSqliteConnectionStringBuilder.Parse(connectionString).QuerySplitting;
+
         return optionsBuilder
-            .UseSqlite(new RemoteSqliteConnection { ConnectionString = connectionString })
+            .UseSqlite(
+                new RemoteSqliteConnection { ConnectionString = connectionString },
+                sqlite =>
+                {
+                    // The connection string is the configuration: no EF code needed in the DbContext.
+                    if (splitting == RemoteSqliteQuerySplitting.Split)
+                    {
+                        sqlite.UseQuerySplittingBehavior(QuerySplittingBehavior.SplitQuery);
+                    }
+                    else if (splitting == RemoteSqliteQuerySplitting.Single)
+                    {
+                        sqlite.UseQuerySplittingBehavior(QuerySplittingBehavior.SingleQuery);
+                    }
+
+                    sqliteOptionsAction?.Invoke(sqlite);
+                })
             .ReplaceService<IRelationalDatabaseCreator, RemoteSqliteDatabaseCreator>();
     }
 }

@@ -10,6 +10,14 @@ public enum RemoteSqliteTransportKind
     Pipe
 }
 
+/// <summary>EF Core query splitting selected through the connection string.</summary>
+public enum RemoteSqliteQuerySplitting
+{
+    Auto,
+    Single,
+    Split
+}
+
 /// <summary>
 /// Parses both RemoteSqlite connection strings and plain SQLite ones:
 /// Transport=tcp;Server=miohost;Port=5555;Database=app.db;Token=xxxx
@@ -31,6 +39,9 @@ public sealed class RemoteSqliteConnectionStringBuilder
     public string? Password { get; set; }
     public string? Token { get; set; }
     public int ConnectTimeout { get; set; } = 5;
+
+    /// <summary>Client-only option: tells EF Core how to translate queries with multiple collections.</summary>
+    public RemoteSqliteQuerySplitting QuerySplitting { get; set; } = RemoteSqliteQuerySplitting.Auto;
 
     /// <summary>SQLite keywords that are not RemoteSqlite keywords, forwarded to Microsoft.Data.Sqlite.</summary>
     public IReadOnlyList<KeyValuePair<string, string>> SqliteOptions { get; private set; } =
@@ -125,6 +136,17 @@ public sealed class RemoteSqliteConnectionStringBuilder
                     builder.ConnectTimeout = int.Parse(value, CultureInfo.InvariantCulture);
                     remoteKeyword = true;
                     break;
+                case "querysplitting":
+                    builder.QuerySplitting = value.ToLowerInvariant() switch
+                    {
+                        "auto" => RemoteSqliteQuerySplitting.Auto,
+                        "single" => RemoteSqliteQuerySplitting.Single,
+                        "split" => RemoteSqliteQuerySplitting.Split,
+                        _ => throw new ArgumentException(
+                            $"Unsupported QuerySplitting value '{value}'. Use Auto, Single or Split.",
+                            nameof(connectionString))
+                    };
+                    break;
                 default:
                     options.Add(new KeyValuePair<string, string>(key, value));
                     break;
@@ -208,6 +230,11 @@ public sealed class RemoteSqliteConnectionStringBuilder
             Append(text, "Password", Password);
             Append(text, "Token", Token);
             Append(text, "ConnectTimeout", ConnectTimeout.ToString(CultureInfo.InvariantCulture));
+        }
+
+        if (QuerySplitting != RemoteSqliteQuerySplitting.Auto)
+        {
+            Append(text, "QuerySplitting", QuerySplitting.ToString());
         }
 
         foreach (KeyValuePair<string, string> option in SqliteOptions)

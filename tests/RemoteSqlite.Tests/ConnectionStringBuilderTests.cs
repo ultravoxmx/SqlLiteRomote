@@ -40,6 +40,21 @@ public class ConnectionStringBuilderTests
     }
 
     [Fact]
+    public void QuerySplittingIsClientOnlyAndRoundTrips()
+    {
+        RemoteSqliteConnectionStringBuilder settings =
+            RemoteSqliteConnectionStringBuilder.Parse("Data Source=app.db;QuerySplitting=Split");
+
+        Assert.True(settings.IsLocal);
+        Assert.Equal(RemoteSqliteQuerySplitting.Split, settings.QuerySplitting);
+        Assert.DoesNotContain("QuerySplitting", settings.SqliteConnectionString, StringComparison.Ordinal);
+        Assert.Contains("QuerySplitting=Split", settings.ToString(), StringComparison.Ordinal);
+
+        Assert.Throws<ArgumentException>(() =>
+            RemoteSqliteConnectionStringBuilder.Parse("Data Source=app.db;QuerySplitting=Wrong"));
+    }
+
+    [Fact]
     public void ParsesNamedPipeTransport()
     {
         RemoteSqliteConnectionStringBuilder settings = RemoteSqliteConnectionStringBuilder.Parse(
