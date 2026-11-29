@@ -7,34 +7,35 @@ using RemoteSqlite.Protocol;
 namespace RemoteSqlite;
 
 /// <summary>
-/// Reads rows streamed from the server in blocks: schema, one or more row blocks, end-of-data.
+/// In-memory result set. All response messages are collected before the reader is returned,
+/// so the connection's single request gate is released immediately and EF Core may keep a
+/// parent reader open while running the child queries of a split query.
 /// </summary>
 public sealed class RemoteSqliteDataReader : DbDataReader
 {
-    private readonly RemoteSqliteConnection _connection;
+    private readonly RemoteSqliteConnection? _connection;
     private readonly ColumnInfo[] _columns;
     private readonly Dictionary<string, int> _ordinals;
     private readonly Type[] _types;
-    private readonly int _commandTimeout;
     private readonly CommandBehavior _behavior;
 
-    private List<List<ValueData>> _rows = new();
+    private readonly List<List<ValueData>> _rows;
+    private readonly int _rowCount;
     private int _rowIndex = -1;
-    private int _rowCount;
-    private bool _endOfData;
     private bool _closed;
 
     internal RemoteSqliteDataReader(
-        RemoteSqliteConnection connection,
-        RemoteSqliteCommand command,
+        RemoteSqliteConnection? connection,
         IReadOnlyList<ColumnInfo> columns,
-        int commandTimeout,
+        IReadOnlyList<List<ValueData>> rows,
+        int rowCount,
         CommandBehavior behavior)
     {
         _connection = connection;
-        _commandTimeout = commandTimeout;
         _behavior = behavior;
         _columns = columns.ToArray();
+        _rows = rows.ToList();
+        _rowCount = rowCount;
         _ordinals = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         _types = new Type[_columns.Length];
 
@@ -43,8 +44,6 @@ public sealed class RemoteSqliteDataReader : DbDataReader
             _ordinals.TryAdd(_columns[index].Name, index);
             _types[index] = ResolveType(_columns[index].ClrTypeName);
         }
-
-        _ = command;
     }
 
     public override int Depth => 0;
@@ -272,44 +271,16 @@ public sealed class RemoteSqliteDataReader : DbDataReader
 
     public override bool Read() => ReadAsync(CancellationToken.None).GetAwaiter().GetResult();
 
-    public override async Task<bool> ReadAsync(CancellationToken cancellationToken)
+    public override Task<bool> ReadAsync(CancellationToken cancellationToken)
     {
         ThrowIfClosed();
-        if (_endOfData)
+        if (_rowIndex + 1 >= _rows.Count)
         {
-            return false;
+            return Task.FromResult(false);
         }
 
-        if (_rowIndex + 1 < _rows.Count)
-        {
-            _rowIndex++;
-            return true;
-        }
-
-        using CancellationTokenSource timeout = CreateTimeoutSource(cancellationToken);
-        while (true)
-        {
-            ProtocolMessage message = await _connection.ReadForActiveReaderAsync(this, timeout.Token).ConfigureAwait(false);
-            switch (message)
-            {
-                case RowBlockResponse block:
-                    if (block.Rows.Count == 0)
-                    {
-                        continue;
-                    }
-
-                    _rows = block.Rows;
-                    _rowIndex = 0;
-                    return true;
-
-                case EndOfDataResponse end:
-                    FinishReading(end.RowCount);
-                    return false;
-
-                default:
-                    throw new ProtocolException($"Unexpected message '{message.GetType().Name}' while reading rows.");
-            }
-        }
+        _rowIndex++;
+        return Task.FromResult(true);
     }
 
     public override void Close() => CloseAsync().GetAwaiter().GetResult();
@@ -321,43 +292,10 @@ public sealed class RemoteSqliteDataReader : DbDataReader
             return;
         }
 
-        try
+        _closed = true;
+        if ((_behavior & CommandBehavior.CloseConnection) != 0 && _connection is not null)
         {
-            if (!_endOfData)
-            {
-                using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(Math.Max(_commandTimeout, 5)));
-                while (true)
-                {
-                    ProtocolMessage message = await _connection.ReadForActiveReaderAsync(this, timeout.Token).ConfigureAwait(false);
-                    switch (message)
-                    {
-                        case EndOfDataResponse end:
-                            FinishReading(end.RowCount);
-                            break;
-                        case RowBlockResponse:
-                            continue;
-                        default:
-                            throw new ProtocolException($"Unexpected message '{message.GetType().Name}' while closing the reader.");
-                    }
-
-                    break;
-                }
-            }
-        }
-        catch (Exception exception) when (exception is not ObjectDisposedException)
-        {
-            // A broken channel must not prevent cleanup of the connection's request gate.
-        }
-        finally
-        {
-            _endOfData = true;
-            _closed = true;
-            _connection.ReleaseReader(this);
-
-            if ((_behavior & CommandBehavior.CloseConnection) != 0)
-            {
-                await _connection.CloseAsync().ConfigureAwait(false);
-            }
+            await _connection.CloseAsync().ConfigureAwait(false);
         }
     }
 
@@ -369,15 +307,6 @@ public sealed class RemoteSqliteDataReader : DbDataReader
         }
 
         base.Dispose(disposing);
-    }
-
-    private void FinishReading(int rowCount)
-    {
-        _rowCount = rowCount;
-        _endOfData = true;
-        _rows.Clear();
-        _rowIndex = -1;
-        _connection.ReleaseReader(this);
     }
 
     private ColumnInfo Column(int ordinal)
@@ -416,17 +345,6 @@ public sealed class RemoteSqliteDataReader : DbDataReader
         {
             throw new InvalidOperationException("The data reader is closed.");
         }
-    }
-
-    private CancellationTokenSource CreateTimeoutSource(CancellationToken cancellationToken)
-    {
-        var source = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        if (_commandTimeout > 0)
-        {
-            source.CancelAfter(TimeSpan.FromSeconds(_commandTimeout));
-        }
-
-        return source;
     }
 
     private static Type ResolveType(string? assemblyQualifiedName)

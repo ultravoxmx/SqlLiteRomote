@@ -54,10 +54,11 @@ public sealed class QuerySplittingTests : IAsyncLifetime, IDisposable
         await using var db = new SplitContext($"Data Source={_localDatabase};QuerySplitting=Split");
         await SeedAsync(db);
 
-        var result = await db.Blogs
+        List<Blog> results = await db.Blogs
             .AsSplitQuery()
-            .SingleAsync(b => b.Id == 1);
+            .ToListAsync();
 
+        Blog result = Assert.Single(results);
         Assert.Equal(2, result.Posts.Count);
         Assert.Equal(2, result.Tags.Count);
     }
@@ -71,10 +72,11 @@ public sealed class QuerySplittingTests : IAsyncLifetime, IDisposable
         await using var db = new SplitContext(connectionString);
         await SeedAsync(db);
 
-        var result = await db.Blogs
+        List<Blog> results = await db.Blogs
             .AsSplitQuery()
-            .SingleAsync(b => b.Id == 1);
+            .ToListAsync();
 
+        Blog result = Assert.Single(results);
         Assert.Equal(2, result.Posts.Count);
         Assert.Equal(2, result.Tags.Count);
     }

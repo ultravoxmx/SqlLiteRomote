@@ -170,7 +170,7 @@ Da riga di comando, in alternativa:
 
 ```bash
 dotnet nuget add source <cartella-assoluta-di-packages> -n LocalPackages
-dotnet add package RemoteSqlite --version 1.0.1 -s LocalPackages
+dotnet add package RemoteSqlite --version 1.0.2 -s LocalPackages
 ```
 
 Oppure singolarmente:
@@ -396,7 +396,7 @@ Il provider EF per SQLite può ancora fare cast a `SqliteConnection` per funzion
 - Il server determina se un comando è una scrittura controllando che non inizi con
   `SELECT`, `EXPLAIN`, `PRAGMA` o `WITH`. Per le query `WITH ... INSERT/UPDATE/DELETE` il
   comando viene quindi messo in coda come scrittura (scelta conservativa).
-- I blocchi di righe vengono costruiti sul server e inviati in sequenza; il client legge un
-  blocco alla volta e mantiene il gate della richiesta fino a `EndOfData` o alla chiusura
-  del reader.
+- I blocchi di righe vengono costruiti sul server e inviati in sequenza; il client li raccoglie
+  tutti prima di restituire il reader, così il gate della connessione viene liberato subito e
+  EF Core può tenere aperto un reader mentre esegue le query figlie di uno split query.
 - I valori sono taggati: `null`, interi, reali, testo, blob in base64, date ISO 8601 e booleani.

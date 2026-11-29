@@ -23,8 +23,6 @@ public sealed class RemoteSqliteConnection : DbConnection
     private IRemoteSqliteTransport? _transport;
     private SqliteSession? _localSession;
     private readonly Queue<ProtocolMessage> _localResponses = new();
-    private RemoteSqliteDataReader? _activeReader;
-    private bool _readerGateHeld;
     private RemoteSqliteTransaction? _transaction;
     private bool _disposed;
 
@@ -168,11 +166,6 @@ public sealed class RemoteSqliteConnection : DbConnection
             return;
         }
 
-        if (_activeReader is { IsClosed: false })
-        {
-            await _activeReader.CloseAsync().ConfigureAwait(false);
-        }
-
         if (_localSession is not null)
         {
             await _localSession.DisposeAsync().ConfigureAwait(false);
@@ -222,7 +215,6 @@ public sealed class RemoteSqliteConnection : DbConnection
         CancellationToken cancellationToken = default)
     {
         EnsureOpen();
-        EnsureNoActiveReader();
         if (_transaction is not null)
         {
             throw new InvalidOperationException("This connection already has an active transaction.");
@@ -269,7 +261,6 @@ public sealed class RemoteSqliteConnection : DbConnection
     internal async Task<int> ExecuteNonQueryAsync(RemoteSqliteCommand command, CancellationToken cancellationToken)
     {
         EnsureOpen();
-        EnsureNoActiveReader();
         ExecuteRequest request = CreateExecuteRequest(command, ExecutionKind.NonQuery);
         NonQueryResponse response = await SendRequestAsync<NonQueryResponse>(request, cancellationToken).ConfigureAwait(false);
         return response.AffectedRows;
@@ -278,7 +269,6 @@ public sealed class RemoteSqliteConnection : DbConnection
     internal async Task<object?> ExecuteScalarAsync(RemoteSqliteCommand command, CancellationToken cancellationToken)
     {
         EnsureOpen();
-        EnsureNoActiveReader();
         ExecuteRequest request = CreateExecuteRequest(command, ExecutionKind.Scalar);
         ScalarResponse response = await SendRequestAsync<ScalarResponse>(request, cancellationToken).ConfigureAwait(false);
         return response.Value.ToObject();
@@ -290,95 +280,68 @@ public sealed class RemoteSqliteConnection : DbConnection
         CancellationToken cancellationToken)
     {
         EnsureOpen();
-        EnsureNoActiveReader();
 
-        if (_localSession is not null)
-        {
-            SchemaResponse localSchema = await SendRequestAsync<SchemaResponse>(
-                CreateExecuteRequest(command, ExecutionKind.Reader),
-                cancellationToken).ConfigureAwait(false);
-
-            var localReader = new RemoteSqliteDataReader(
-                this, command, localSchema.Columns, command.CommandTimeout, behavior);
-            _activeReader = localReader;
-            return localReader;
-        }
-
+        // Collect the whole result before returning: EF Core's split queries keep the parent
+        // reader open while issuing child queries on the same connection.
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            Stream stream = GetStream();
-            await MessageFraming.WriteAsync(stream, CreateExecuteRequest(command, ExecutionKind.Reader), cancellationToken)
-                .ConfigureAwait(false);
-
-            ProtocolMessage? message = await MessageFraming.ReadAsync(stream, cancellationToken).ConfigureAwait(false);
-            SchemaResponse schema = ExtractResponse<SchemaResponse>(message);
-
-            var reader = new RemoteSqliteDataReader(this, command, schema.Columns, command.CommandTimeout, behavior);
-            _activeReader = reader;
-            _readerGateHeld = true;
-            return reader;
-        }
-        catch
-        {
-            if (_readerGateHeld)
+            ExecuteRequest request = CreateExecuteRequest(command, ExecutionKind.Reader);
+            IReadOnlyList<ProtocolMessage> responses;
+            if (_localSession is not null)
             {
-                _readerGateHeld = false;
+                responses = await DispatchLocalAsync(request, cancellationToken).ConfigureAwait(false);
+            }
+            else
+            {
+                Stream stream = GetStream();
+                await MessageFraming.WriteAsync(stream, request, cancellationToken).ConfigureAwait(false);
+                responses = await ReadAllResponsesAsync(stream, cancellationToken).ConfigureAwait(false);
             }
 
+            SchemaResponse schema = ExtractResponse<SchemaResponse>(responses[0]);
+            var rows = new List<List<ValueData>>();
+            int rowCount = 0;
+            foreach (ProtocolMessage response in responses)
+            {
+                switch (response)
+                {
+                    case RowBlockResponse block:
+                        rows.AddRange(block.Rows);
+                        break;
+                    case EndOfDataResponse end:
+                        rowCount = end.RowCount;
+                        break;
+                }
+            }
+
+            return new RemoteSqliteDataReader(this, schema.Columns, rows, rowCount, behavior);
+        }
+        finally
+        {
             _gate.Release();
-            throw;
         }
     }
 
-    internal async Task<ProtocolMessage> ReadForActiveReaderAsync(
-        RemoteSqliteDataReader reader,
+    private static async Task<IReadOnlyList<ProtocolMessage>> ReadAllResponsesAsync(
+        Stream stream,
         CancellationToken cancellationToken)
     {
-        if (!ReferenceEquals(_activeReader, reader))
+        var responses = new List<ProtocolMessage>();
+        while (true)
         {
-            throw new InvalidOperationException("The reader is not the active reader of this connection.");
-        }
-
-        if (_localSession is not null)
-        {
-            if (_localResponses.Count == 0)
+            ProtocolMessage? message = await MessageFraming.ReadAsync(stream, cancellationToken).ConfigureAwait(false);
+            if (message is null)
             {
-                throw new RemoteSqliteException("No more local result messages are available.");
+                throw new RemoteSqliteException("The server closed the connection while reading results.");
             }
 
-            ProtocolMessage local = _localResponses.Dequeue();
-            EnsureCompatible(local);
-            return local;
-        }
-
-        ProtocolMessage? message = await MessageFraming.ReadAsync(GetStream(), cancellationToken).ConfigureAwait(false);
-        if (message is null)
-        {
-            throw new RemoteSqliteException("The server closed the connection while reading results.");
-        }
-
-        EnsureCompatible(message);
-        return message;
-    }
-
-    internal void ReleaseReader(RemoteSqliteDataReader reader)
-    {
-        if (!ReferenceEquals(_activeReader, reader))
-        {
-            return;
-        }
-
-        _activeReader = null;
-        if (_localSession is not null)
-        {
-            _localResponses.Clear();
-        }
-
-        if (_readerGateHeld)
-        {
-            _readerGateHeld = false;
-            _gate.Release();
+            EnsureCompatible(message);
+            responses.Add(message);
+            if (message is EndOfDataResponse)
+            {
+                return responses;
+            }
         }
     }
 
@@ -523,14 +486,6 @@ public sealed class RemoteSqliteConnection : DbConnection
         if (_state != ConnectionState.Open)
         {
             throw new InvalidOperationException("The RemoteSqlite connection is not open.");
-        }
-    }
-
-    private void EnsureNoActiveReader()
-    {
-        if (_activeReader is { IsClosed: false })
-        {
-            throw new InvalidOperationException("Close the active data reader before executing another command.");
         }
     }
 
