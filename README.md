@@ -152,7 +152,25 @@ dotnet run --project samples/RemoteSqlite.EfCoreServerClient -- \
 ## Pacchetti NuGet
 
 ```bash
-dotnet pack SqlLiteRomote.sln -c Release
+dotnet pack SqlLiteRomote.sln -c Release -o packages
+```
+
+Il file `NuGet.Config` nella radice della soluzione registra la cartella `packages/` come
+sorgente **`LocalPackages`**: Visual Studio la rileva automaticamente quando apri la soluzione.
+I progetti sample non sono packabili, quindi nel feed compaiono solo le cinque librerie vere.
+
+Per installarli da Visual Studio:
+1. `Strumenti → Gestore pacchetti NuGet → Gestisci i pacchetti NuGet per la soluzione`;
+2. in **Origine pacchetti** seleziona `LocalPackages` (se non compare: Opzioni → NuGet →
+   Origini pacchetti → `+`, nome `LocalPackages`, cartella `packages` della soluzione);
+3. installa `RemoteSqlite`, `RemoteSqlite.EntityFrameworkCore`, `RemoteSqlite.Engine` e,
+   se ti serve il protocollo a basso livello, `RemoteSqlite.Protocol`.
+
+Da riga di comando, in alternativa:
+
+```bash
+dotnet nuget add source <cartella-assoluta-di-packages> -n LocalPackages
+dotnet add package RemoteSqlite --version 1.0.0 -s LocalPackages
 ```
 
 Oppure singolarmente:
