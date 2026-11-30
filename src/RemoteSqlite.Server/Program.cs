@@ -74,36 +74,54 @@ builder.Services.AddAntiforgery();
 // Blazor's _framework assets come from the SDK manifest, not from wwwroot.
 builder.WebHost.UseStaticWebAssets();
 
-CertificateEndpoints endpoints = CertificateEndpoints.FromBindAddress(admin.BindAddress);
-ServerCertificateLoadResult certificateResult = ServerCertificateLoader.Load(
-    admin.CertificateThumbprint,
-    admin.CertificatePath,
-    admin.CertificatePassword,
-    endpoints);
-
-if (!certificateResult.Success)
+ServerCertificateLoadResult? certificateResult = null;
+if (admin.UseDevelopmentCertificate)
 {
-    Console.Error.WriteLine($"HTTPS certificate error: {certificateResult.Error}");
-    return 1;
+    Console.WriteLine("HTTPS: using the ASP.NET Core development certificate (development only).");
+}
+else
+{
+    CertificateEndpoints endpoints = CertificateEndpoints.FromBindAddress(admin.BindAddress);
+    certificateResult = ServerCertificateLoader.Load(
+        admin.CertificateThumbprint,
+        admin.CertificatePath,
+        admin.CertificatePassword,
+        endpoints);
+
+    if (!certificateResult.Success)
+    {
+        Console.Error.WriteLine($"HTTPS certificate error: {certificateResult.Error}");
+        return 1;
+    }
 }
 
 builder.WebHost.ConfigureKestrel(kestrel =>
 {
     kestrel.Listen(IPAddress.Parse(admin.BindAddress), admin.Port, listen =>
     {
-        listen.UseHttps(certificateResult.Certificate!);
+        if (certificateResult?.Certificate is not null)
+        {
+            listen.UseHttps(certificateResult.Certificate);
+        }
+        else
+        {
+            listen.UseHttps();
+        }
     });
 });
 
 var app = builder.Build();
 
-CertificateValidationResult certificateInfo = certificateResult.Validation!;
-app.Logger.LogInformation(
-    "HTTPS certificate loaded: thumbprint={Thumbprint}, subject={Subject}, expires={Expires}, SAN={San}",
-    certificateInfo.Thumbprint,
-    certificateInfo.Subject,
-    certificateInfo.NotAfter,
-    string.Join(", ", certificateInfo.SanNames));
+if (certificateResult?.Validation is not null)
+{
+    CertificateValidationResult certificateInfo = certificateResult.Validation;
+    app.Logger.LogInformation(
+        "HTTPS certificate loaded: thumbprint={Thumbprint}, subject={Subject}, expires={Expires}, SAN={San}",
+        certificateInfo.Thumbprint,
+        certificateInfo.Subject,
+        certificateInfo.NotAfter,
+        string.Join(", ", certificateInfo.SanNames));
+}
 
 string seedUser = admin.Username ?? "admin";
 string seedPassword;

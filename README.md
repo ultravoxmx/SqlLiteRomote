@@ -294,6 +294,11 @@ Configuration in `appsettings.json`:
 `CertificateThumbprint` (a certificate in `LocalMachine\My`) is preferred over `CertificatePath`,
 which is only for externally issued PFX files. Configure one of them, not both.
 
+For local debugging only, `appsettings.Development.json` sets `Admin:UseDevelopmentCertificate` to
+`true`, so Kestrel uses the ASP.NET Core development certificate (create it with
+`dotnet dev-certs https`) and no managed certificate is required. Production builds keep the
+strict validation described above.
+
 ### Windows installer (MSI)
 
 For a real installation, the repository contains a WiX v3 project in `installer/`. The MSI

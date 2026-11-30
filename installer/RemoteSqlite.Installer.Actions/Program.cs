@@ -20,6 +20,16 @@ if (args.Length < 2)
 }
 
 string installDirectory = Path.GetFullPath(args[1]);
+Directory.CreateDirectory(installDirectory);
+string installerLogDirectory = Path.Combine(
+    Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),
+    "RemoteSqlite");
+Directory.CreateDirectory(installerLogDirectory);
+string installerLog = Path.Combine(installerLogDirectory, "installer.log");
+var logWriter = new StreamWriter(installerLog, append: true) { AutoFlush = true };
+Console.SetOut(logWriter);
+Console.SetError(logWriter);
+
 string certificateDirectory = Path.Combine(installDirectory, "certificates");
 var registry = new ManagedCertificateRegistry(certificateDirectory);
 var service = new CertificateSetupService(registry);
@@ -126,16 +136,26 @@ static void EnsureService(string installDirectory)
         throw new FileNotFoundException("RemoteSqlite.Server.exe was not found.", executable);
     }
 
+    int result;
     if (RunSc("query", ServiceName) == 0)
     {
-        RunSc("config", ServiceName, $"binPath= \"{executable}\"", "start= auto");
+        result = RunSc("config", ServiceName, $"binPath= \"{executable}\"", "start= auto");
     }
     else
     {
-        RunSc("create", ServiceName, $"binPath= \"{executable}\"", "start= auto");
+        result = RunSc("create", ServiceName, $"binPath= \"{executable}\"", "start= auto");
     }
 
-    RunSc("start", ServiceName);
+    if (result != 0)
+    {
+        throw new InvalidOperationException($"sc.exe could not configure the service (exit code {result}).");
+    }
+
+    result = RunSc("start", ServiceName);
+    if (result != 0)
+    {
+        Console.Error.WriteLine($"Warning: the service could not be started (exit code {result}).");
+    }
 }
 
 static void RemoveService()
@@ -167,6 +187,19 @@ static int RunSc(params string[] arguments)
 
     using Process process = Process.Start(start)
         ?? throw new InvalidOperationException("Could not start sc.exe.");
+    string output = process.StandardOutput.ReadToEnd();
+    string error = process.StandardError.ReadToEnd();
     process.WaitForExit();
+
+    if (!string.IsNullOrWhiteSpace(output))
+    {
+        Console.WriteLine(output.Trim());
+    }
+
+    if (!string.IsNullOrWhiteSpace(error))
+    {
+        Console.Error.WriteLine(error.Trim());
+    }
+
     return process.ExitCode;
 }

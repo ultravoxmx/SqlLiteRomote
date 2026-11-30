@@ -16,6 +16,9 @@ public sealed class AdminOptions
     /// <summary>PFX password, read only from the environment, never from appsettings.json.</summary>
     public string CertificatePassword { get; set; } = string.Empty;
 
+    /// <summary>Development only: fall back to the ASP.NET Core development certificate.</summary>
+    public bool UseDevelopmentCertificate { get; set; }
+
     public string? Username { get; set; }
 
     public string? Password { get; set; }
@@ -30,6 +33,8 @@ public sealed class AdminOptions
         options.CertificateThumbprint = section["CertificateThumbprint"] ?? options.CertificateThumbprint;
         options.CertificatePassword =
             Environment.GetEnvironmentVariable("REMOTESQLITE_CERTIFICATE_PASSWORD") ?? string.Empty;
+        options.UseDevelopmentCertificate =
+            bool.TryParse(section["UseDevelopmentCertificate"], out bool useDev) && useDev;
         string? username = section["Username"];
         string? password = section["Password"];
         options.Username = string.IsNullOrWhiteSpace(username) ? null : username;
