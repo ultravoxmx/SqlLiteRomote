@@ -19,6 +19,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\RemoteSqlite\RemoteSqlite.csproj" />
     <ProjectReference Include="..\..\src\RemoteSqlite.Protocol\RemoteSqlite.Protocol.csproj" />
+    <ProjectReference Include="..\..\src\RemoteSqlite.Security\RemoteSqlite.Security.csproj" />
     <ProjectReference Include="..\..\src\RemoteSqlite.Server\RemoteSqlite.Server.csproj" />
     <ProjectReference Include="..\..\src\RemoteSqlite.EntityFrameworkCore\RemoteSqlite.EntityFrameworkCore.csproj" />
   </ItemGroup>

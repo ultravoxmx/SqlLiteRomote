@@ -7,6 +7,7 @@
     <Project Path="src/RemoteSqlite.Engine/RemoteSqlite.Engine.csproj" />
     <Project Path="src/RemoteSqlite.EntityFrameworkCore/RemoteSqlite.EntityFrameworkCore.csproj" />
     <Project Path="src/RemoteSqlite.Protocol/RemoteSqlite.Protocol.csproj" />
+    <Project Path="src/RemoteSqlite.Security/RemoteSqlite.Security.csproj" />
     <Project Path="src/RemoteSqlite.Server/RemoteSqlite.Server.csproj" />
     <Project Path="src/RemoteSqlite/RemoteSqlite.csproj" />
   </Folder>

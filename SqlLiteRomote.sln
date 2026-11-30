@@ -29,6 +29,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "RemoteSqlite.Engine", "src\
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "RemoteSqlite.EfCoreServerClient", "samples\RemoteSqlite.EfCoreServerClient\RemoteSqlite.EfCoreServerClient.csproj", "{0CA2EF94-32DA-4032-B400-7219559293B6}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "RemoteSqlite.Security", "src\RemoteSqlite.Security\RemoteSqlite.Security.csproj", "{3C1B7A5E-8F24-4D19-B0C6-15F8A2D9E740}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -159,6 +161,18 @@ Global
 		{0CA2EF94-32DA-4032-B400-7219559293B6}.Release|x64.Build.0 = Release|Any CPU
 		{0CA2EF94-32DA-4032-B400-7219559293B6}.Release|x86.ActiveCfg = Release|Any CPU
 		{0CA2EF94-32DA-4032-B400-7219559293B6}.Release|x86.Build.0 = Release|Any CPU
+		{3C1B7A5E-8F24-4D19-B0C6-15F8A2D9E740}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{3C1B7A5E-8F24-4D19-B0C6-15F8A2D9E740}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{3C1B7A5E-8F24-4D19-B0C6-15F8A2D9E740}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{3C1B7A5E-8F24-4D19-B0C6-15F8A2D9E740}.Debug|x64.Build.0 = Debug|Any CPU
+		{3C1B7A5E-8F24-4D19-B0C6-15F8A2D9E740}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{3C1B7A5E-8F24-4D19-B0C6-15F8A2D9E740}.Debug|x86.Build.0 = Debug|Any CPU
+		{3C1B7A5E-8F24-4D19-B0C6-15F8A2D9E740}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{3C1B7A5E-8F24-4D19-B0C6-15F8A2D9E740}.Release|Any CPU.Build.0 = Release|Any CPU
+		{3C1B7A5E-8F24-4D19-B0C6-15F8A2D9E740}.Release|x64.ActiveCfg = Release|Any CPU
+		{3C1B7A5E-8F24-4D19-B0C6-15F8A2D9E740}.Release|x64.Build.0 = Release|Any CPU
+		{3C1B7A5E-8F24-4D19-B0C6-15F8A2D9E740}.Release|x86.ActiveCfg = Release|Any CPU
+		{3C1B7A5E-8F24-4D19-B0C6-15F8A2D9E740}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
@@ -174,5 +188,6 @@ Global
 		{87E6558C-302F-4F03-AF1B-DE63E710AC1D} = {827E0CD3-B72D-47B6-A68D-7590B98EB39B}
 		{6F1D99D6-6A33-40C1-8D1E-424E80435400} = {827E0CD3-B72D-47B6-A68D-7590B98EB39B}
 		{0CA2EF94-32DA-4032-B400-7219559293B6} = {5D20AA90-6969-D8BD-9DCD-8634F4692FDA}
+		{3C1B7A5E-8F24-4D19-B0C6-15F8A2D9E740} = {827E0CD3-B72D-47B6-A68D-7590B98EB39B}
 	EndGlobalSection
 EndGlobal

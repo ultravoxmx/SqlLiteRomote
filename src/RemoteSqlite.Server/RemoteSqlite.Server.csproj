@@ -32,6 +32,7 @@
   <ItemGroup>
     <ProjectReference Include="..\RemoteSqlite.Engine\RemoteSqlite.Engine.csproj" />
     <ProjectReference Include="..\RemoteSqlite.Protocol\RemoteSqlite.Protocol.csproj" />
+    <ProjectReference Include="..\RemoteSqlite.Security\RemoteSqlite.Security.csproj" />
     <None Include="..\..\README.md" Pack="true" PackagePath="\" />
     <Content Update="wwwroot\**\*" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>

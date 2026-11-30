@@ -10,6 +10,10 @@ public sealed class AdminOptions
 
     public string CertificatePath { get; set; } = string.Empty;
 
+    /// <summary>Thumbprint of a certificate in LocalMachine\My; preferred over a PFX file.</summary>
+    public string CertificateThumbprint { get; set; } = string.Empty;
+
+    /// <summary>PFX password, read only from the environment, never from appsettings.json.</summary>
     public string CertificatePassword { get; set; } = string.Empty;
 
     public string? Username { get; set; }
@@ -23,7 +27,9 @@ public sealed class AdminOptions
 
         options.BindAddress = section["BindAddress"] ?? options.BindAddress;
         options.CertificatePath = section["CertificatePath"] ?? options.CertificatePath;
-        options.CertificatePassword = section["CertificatePassword"] ?? options.CertificatePassword;
+        options.CertificateThumbprint = section["CertificateThumbprint"] ?? options.CertificateThumbprint;
+        options.CertificatePassword =
+            Environment.GetEnvironmentVariable("REMOTESQLITE_CERTIFICATE_PASSWORD") ?? string.Empty;
         string? username = section["Username"];
         string? password = section["Password"];
         options.Username = string.IsNullOrWhiteSpace(username) ? null : username;
@@ -53,6 +59,14 @@ public sealed class AdminOptions
         if (!string.IsNullOrWhiteSpace(options.CertificatePath) && !File.Exists(options.CertificatePath))
         {
             throw new FileNotFoundException("The admin HTTPS certificate was not found.", options.CertificatePath);
+        }
+
+        if (!string.IsNullOrWhiteSpace(options.CertificatePath)
+            && !string.IsNullOrWhiteSpace(options.CertificateThumbprint))
+        {
+            throw new ArgumentException(
+                "Configure either Admin:CertificateThumbprint or Admin:CertificatePath, not both.",
+                nameof(options));
         }
     }
 }

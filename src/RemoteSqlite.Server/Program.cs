@@ -9,6 +9,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Hosting.WindowsServices;
+using RemoteSqlite.Security;
 using RemoteSqlite.Server;
 
 var builder = WebApplication.CreateBuilder(new WebApplicationOptions
@@ -30,6 +31,11 @@ string systemPath = Path.IsPathRooted(options.SystemDatabasePath)
     : Path.Combine(options.DatabaseDirectory, options.SystemDatabasePath);
 systemPath = Path.GetFullPath(systemPath);
 options.SystemDatabasePath = systemPath;
+
+if (args.Any(argument => argument is "--setup-certificate" or "--certificate-info" or "--remove-certificate"))
+{
+    return RunCertificateCommand(args, options, admin, systemPath);
+}
 
 var settingsStore = new SqliteSettingsStore(systemPath, RuntimeSettings.FromServerOptions(options));
 
@@ -68,24 +74,36 @@ builder.Services.AddAntiforgery();
 // Blazor's _framework assets come from the SDK manifest, not from wwwroot.
 builder.WebHost.UseStaticWebAssets();
 
+CertificateEndpoints endpoints = CertificateEndpoints.FromBindAddress(admin.BindAddress);
+ServerCertificateLoadResult certificateResult = ServerCertificateLoader.Load(
+    admin.CertificateThumbprint,
+    admin.CertificatePath,
+    admin.CertificatePassword,
+    endpoints);
+
+if (!certificateResult.Success)
+{
+    Console.Error.WriteLine($"HTTPS certificate error: {certificateResult.Error}");
+    return 1;
+}
+
 builder.WebHost.ConfigureKestrel(kestrel =>
 {
     kestrel.Listen(IPAddress.Parse(admin.BindAddress), admin.Port, listen =>
     {
-        if (!string.IsNullOrWhiteSpace(admin.CertificatePath))
-        {
-            var certificate = X509CertificateLoader.LoadPkcs12FromFile(
-                admin.CertificatePath, admin.CertificatePassword);
-            listen.UseHttps(certificate);
-        }
-        else
-        {
-            listen.UseHttps();
-        }
+        listen.UseHttps(certificateResult.Certificate!);
     });
 });
 
 var app = builder.Build();
+
+CertificateValidationResult certificateInfo = certificateResult.Validation!;
+app.Logger.LogInformation(
+    "HTTPS certificate loaded: thumbprint={Thumbprint}, subject={Subject}, expires={Expires}, SAN={San}",
+    certificateInfo.Thumbprint,
+    certificateInfo.Subject,
+    certificateInfo.NotAfter,
+    string.Join(", ", certificateInfo.SanNames));
 
 string seedUser = admin.Username ?? "admin";
 string seedPassword;
@@ -143,3 +161,107 @@ app.MapPost("/account/logout", async (HttpContext context) =>
 });
 
 await app.RunAsync();
+return 0;
+
+static int RunCertificateCommand(
+    string[] args,
+    ServerOptions options,
+    AdminOptions admin,
+    string systemPath)
+{
+    string dataDirectory = Path.GetDirectoryName(systemPath) ?? AppContext.BaseDirectory;
+    string outputDirectory = GetArg(args, "--output-dir")
+        ?? Path.Combine(dataDirectory, "certificates");
+
+    var dnsNames = new List<string>();
+    var addresses = new List<System.Net.IPAddress>();
+    foreach (string endpoint in GetArgs(args, "--endpoint"))
+    {
+        if (System.Net.IPAddress.TryParse(endpoint, out System.Net.IPAddress? address))
+        {
+            addresses.Add(address);
+        }
+        else
+        {
+            dnsNames.Add(endpoint);
+        }
+    }
+
+    var setupOptions = new CertificateSetupOptions
+    {
+        OutputDirectory = outputDirectory,
+        PfxPassword = Environment.GetEnvironmentVariable("REMOTESQLITE_CERTIFICATE_PASSWORD") ?? string.Empty,
+        Endpoints = dnsNames.Count == 0 && addresses.Count == 0
+            ? CertificateEndpoints.FromBindAddress(admin.BindAddress)
+            : new CertificateEndpoints(dnsNames, addresses),
+        InstallLocalTrust = !args.Contains("--no-trust"),
+        ServiceAccount = GetArg(args, "--service-account")
+    };
+
+    try
+    {
+        var registry = new ManagedCertificateRegistry(Path.Combine(dataDirectory, "certificates"));
+        var service = new CertificateSetupService(registry);
+
+        CertificateSetupReport report;
+        if (args.Contains("--setup-certificate"))
+        {
+            report = service.Setup(setupOptions);
+        }
+        else if (args.Contains("--remove-certificate"))
+        {
+            report = service.Remove(setupOptions);
+        }
+        else
+        {
+            report = service.Describe(setupOptions);
+        }
+
+        Console.WriteLine($"Thumbprint : {report.Thumbprint ?? "(none)"}");
+        Console.WriteLine($"Created new: {report.CreatedNewCertificate}");
+        Console.WriteLine($"Trust set  : {report.TrustInstalled}");
+        foreach (string warning in report.Warnings)
+        {
+            Console.WriteLine($"Note       : {warning}");
+        }
+
+        if (report.Validation is not null)
+        {
+            Console.WriteLine($"Valid      : {report.Validation.IsValid}");
+            Console.WriteLine($"Subject    : {report.Validation.Subject}");
+            Console.WriteLine($"Expires    : {report.Validation.NotAfter:u}");
+            Console.WriteLine($"SAN        : {string.Join(", ", report.Validation.SanNames)}");
+            foreach (string error in report.Validation.Errors)
+            {
+                Console.Error.WriteLine($"Error      : {error}");
+            }
+        }
+
+        return report.Validation?.IsValid == false ? 1 : 0;
+    }
+    catch (Exception exception)
+    {
+        Console.Error.WriteLine($"Certificate command failed: {exception.Message}");
+        return 1;
+    }
+}
+
+static string? GetArg(string[] args, string name)
+{
+    IReadOnlyList<string> values = GetArgs(args, name);
+    return values.Count == 0 ? null : values[0];
+}
+
+static IReadOnlyList<string> GetArgs(string[] args, string name)
+{
+    var values = new List<string>();
+    for (int index = 0; index < args.Length - 1; index++)
+    {
+        if (args[index].Equals(name, StringComparison.OrdinalIgnoreCase))
+        {
+            values.Add(args[index + 1]);
+        }
+    }
+
+    return values;
+}
