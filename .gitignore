@@ -1,6 +1,18 @@
 ## Build output
 [Bb]in/
 [Oo]bj/
+
+## Publish artifacts accidentally placed in source folders
+src/**/*.dll
+src/**/*.pdb
+src/**/*.exe
+src/**/*.deps.json
+src/**/*.runtimeconfig.json
+src/**/*.staticwebassets.endpoints.json
+src/**/*.br
+src/**/*.gz
+src/**/runtimes/
+src/**/web.config
 [Dd]ebug/
 [Rr]elease/
 [Ll]og/
