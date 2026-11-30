@@ -2,6 +2,11 @@
 [Bb]in/
 [Oo]bj/
 
+## Installer generated files
+installer/publish/
+installer/artifacts/
+installer/RemoteSqlite.Installer/Components.g.wxs
+
 ## Publish artifacts accidentally placed in source folders
 src/**/*.dll
 src/**/*.pdb

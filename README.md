@@ -294,6 +294,27 @@ Configuration in `appsettings.json`:
 `CertificateThumbprint` (a certificate in `LocalMachine\My`) is preferred over `CertificatePath`,
 which is only for externally issued PFX files. Configure one of them, not both.
 
+### Windows installer (MSI)
+
+For a real installation, the repository contains a WiX v3 project in `installer/`. The MSI
+installs the server to `Program Files\RemoteSqlite Server`, creates the HTTPS certificate during
+installation, writes its thumbprint into `appsettings.json`, registers and starts the
+`RemoteSqlite Server` Windows service, and removes only its own certificate and service on
+uninstall.
+
+Prerequisites: WiX Toolset v3 (`heat.exe`, `Wix.targets`) and Visual Studio Build Tools or
+Visual Studio. Build with:
+
+```powershell
+.\installer\build-installer.ps1
+```
+
+The script publishes the server and the installer actions into `installer/publish`, harvests the
+files into `Components.g.wxs`, builds the MSI with `msbuild`, and copies the result to
+`installer/artifacts/RemoteSqliteServerSetup.msi`. Run the MSI elevated. To target additional
+DNS names or IPs (Profile B), extend the `setup` custom action in `Product.wxs` with extra
+`--endpoint` arguments and remove `--no-trust` only for local installations.
+
 - Se `Admin:Username` e `Admin:Password` sono valorizzati, vengono usati per creare il primo
   utente. Altrimenti al primo avvio viene generata una password casuale, stampata nei log
   (`Admin console credentials generated: ...`).

@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
+  <Product Id="*"
+           Name="RemoteSqlite Server"
+           Language="1033"
+           Version="1.0.2"
+           Manufacturer="RemoteSqlite"
+           UpgradeCode="{7B0A2D64-2E85-4C1A-9F3D-6E0B4A18C3D5}">
+
+    <Package InstallerVersion="200"
+             Compressed="yes"
+             InstallScope="perMachine"
+             Description="RemoteSqlite server with HTTPS admin console"
+             Comments="Installs the server, registers the Windows service and configures the HTTPS certificate." />
+
+    <MediaTemplate EmbedCab="yes" />
+
+    <Feature Id="ServerFeature" Title="RemoteSqlite Server" Level="1">
+      <ComponentGroupRef Id="ServerFiles" />
+    </Feature>
+
+    <Directory Id="TARGETDIR" Name="SourceDir">
+      <Directory Id="ProgramFilesFolder">
+        <Directory Id="INSTALLFOLDER" Name="RemoteSqlite Server" />
+      </Directory>
+    </Directory>
+
+    <!-- Runs elevated: creates/reuses the managed certificate, writes its thumbprint to
+         appsettings.json, registers and starts the Windows service. -->
+    <CustomAction Id="SetupCertificate"
+                  Directory="INSTALLFOLDER"
+                  ExeCommand="&quot;[INSTALLFOLDER]RemoteSqlite.Installer.Actions.exe&quot; setup &quot;[INSTALLFOLDER]&quot;"
+                  Execute="deferred"
+                  Impersonate="no"
+                  Return="check" />
+
+    <!-- Runs elevated on uninstall: stops and deletes only our service and removes only
+         the certificate registered in managed-certificate.json. -->
+    <CustomAction Id="RemoveCertificate"
+                  Directory="INSTALLFOLDER"
+                  ExeCommand="&quot;[INSTALLFOLDER]RemoteSqlite.Installer.Actions.exe&quot; remove &quot;[INSTALLFOLDER]&quot;"
+                  Execute="deferred"
+                  Impersonate="no"
+                  Return="ignore" />
+
+    <InstallExecuteSequence>
+      <Custom Action="SetupCertificate" After="InstallFiles">NOT REMOVE</Custom>
+      <Custom Action="RemoveCertificate" Before="RemoveFiles">REMOVE~="ALL"</Custom>
+    </InstallExecuteSequence>
+
+    <UIRef Id="WixUI_Minimal" />
+  </Product>
+</Wix>

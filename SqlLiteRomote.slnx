@@ -1,4 +1,7 @@
 <Solution>
+  <Folder Name="/installer/">
+    <Project Path="installer/RemoteSqlite.Installer.Actions/RemoteSqlite.Installer.Actions.csproj" />
+  </Folder>
   <Folder Name="/samples/">
     <Project Path="samples/RemoteSqlite.EfCoreServerClient/RemoteSqlite.EfCoreServerClient.csproj" />
   </Folder>
