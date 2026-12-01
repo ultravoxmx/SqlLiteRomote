@@ -10,15 +10,21 @@ public sealed class RemoteSqliteListener
 {
     private readonly ServerOptions _options;
     private readonly WriteQueueRegistry _queues;
+    private readonly IAdminUserStore? _tokens;
     private readonly ILoggerFactory _loggerFactory;
     private readonly ConcurrentDictionary<Task, byte> _sessions = new();
 
     private TcpListener? _listener;
 
-    public RemoteSqliteListener(ServerOptions options, WriteQueueRegistry queues, ILoggerFactory loggerFactory)
+    public RemoteSqliteListener(
+        ServerOptions options,
+        WriteQueueRegistry queues,
+        IAdminUserStore? tokens,
+        ILoggerFactory loggerFactory)
     {
         _options = options;
         _queues = queues;
+        _tokens = tokens;
         _loggerFactory = loggerFactory;
     }
 
@@ -153,7 +159,7 @@ public sealed class RemoteSqliteListener
         ILogger logger = _loggerFactory.CreateLogger<SessionHandler>();
         try
         {
-            var handler = new SessionHandler(stream, _options, _queues, logger);
+            var handler = new SessionHandler(stream, _options, _queues, _tokens, logger);
             await handler.RunAsync(cancellationToken).ConfigureAwait(false);
         }
         catch (Exception exception)

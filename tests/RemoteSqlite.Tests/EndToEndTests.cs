@@ -42,7 +42,7 @@ public sealed class EndToEndTests : IAsyncLifetime
             _options,
             _queues,
             NullLogger<SettingsCoordinator>.Instance);
-        _listener = new RemoteSqliteListener(_options, _queues, NullLoggerFactory.Instance);
+        _listener = new RemoteSqliteListener(_options, _queues, null!, NullLoggerFactory.Instance);
     }
 
     private string ConnectionString =>
@@ -329,7 +329,7 @@ public sealed class EndToEndTests : IAsyncLifetime
         };
 
         using var queues = new WriteQueueRegistry();
-        var listener = new RemoteSqliteListener(options, queues, NullLoggerFactory.Instance);
+        var listener = new RemoteSqliteListener(options, queues, null!, NullLoggerFactory.Instance);
         using var shutdown = new CancellationTokenSource();
         await listener.StartAsync(shutdown.Token);
 

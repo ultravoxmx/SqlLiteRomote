@@ -7,6 +7,7 @@
 @inject IAdminUserStore UserStore
 @inject NavigationManager Navigation
 @inject AuthenticationStateProvider Authentication
+@inject IJSRuntime JS
 
 <div class="page-head">
     <div>
@@ -68,6 +69,75 @@ else
         </div>
     </section>
 
+    @if (_canManageTokens)
+    {
+        <section class="panel">
+            <div class="panel-head">
+                <div>
+                    <h2>Token di autorizzazione</h2>
+                    <small>Il token in chiaro viene mostrato una sola volta</small>
+                </div>
+            </div>
+            <div class="panel-body">
+                @if (_tokenError is not null)
+                {
+                    <div class="banner banner-error">@_tokenError</div>
+                }
+                <div class="inline-form token-create">
+                    <input placeholder="nome del token" @bind="_newTokenName" />
+                    <select @bind="_newTokenPermission">
+                        <option value="ReadOnly">Solo lettura</option>
+                        <option value="ReadWrite">Lettura e scrittura</option>
+                        <option value="Schema">Schema e migrazioni</option>
+                    </select>
+                    <button class="btn btn-primary" @onclick="CreateToken">Crea token</button>
+                </div>
+
+                @if (_newToken is not null)
+                {
+                    <div class="token-created">
+                        <div>
+                            <strong>Nuovo token</strong>
+                            <code>@_newToken</code>
+                            <small>Copialo ora: non sarà più visibile.</small>
+                        </div>
+                        <button class="btn btn-ghost" @onclick="CopyNewToken">Copia</button>
+                    </div>
+                }
+
+                @if (_tokens.Count == 0)
+                {
+                    <div class="empty small">Nessun token configurato.</div>
+                }
+                else
+                {
+                    <table class="mini-table">
+                        <thead>
+                            <tr><th>Nome</th><th>Permesso</th><th>Creato</th><th>Stato</th><th></th></tr>
+                        </thead>
+                        <tbody>
+                            @foreach (DatabaseTokenInfo token in _tokens)
+                            {
+                                <tr>
+                                    <td>@token.Name</td>
+                                    <td>@PermissionName(token.Permission)</td>
+                                    <td>@token.CreatedAtUtc.ToLocalTime().ToString("g")</td>
+                                    <td>@(token.RevokedAtUtc is null ? "Attivo" : "Revocato")</td>
+                                    <td>
+                                        @if (token.RevokedAtUtc is null)
+                                        {
+                                            <button class="btn btn-danger" @onclick="@(() => RevokeToken(token))">Revoca</button>
+                                        }
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                }
+            </div>
+        </section>
+    }
+
     @if (_isAdmin)
     {
         <section class="panel">
@@ -100,6 +170,12 @@ else
     private bool _isAdmin;
     private IReadOnlyList<ConsoleUser> _users = Array.Empty<ConsoleUser>();
     private readonly HashSet<string> _assignedUsers = new(StringComparer.OrdinalIgnoreCase);
+    private bool _canManageTokens;
+    private IReadOnlyList<DatabaseTokenInfo> _tokens = Array.Empty<DatabaseTokenInfo>();
+    private string _newTokenName = string.Empty;
+    private DatabaseTokenPermission _newTokenPermission = DatabaseTokenPermission.ReadOnly;
+    private string? _newToken;
+    private string? _tokenError;
 
     protected override async Task OnInitializedAsync()
     {
@@ -107,10 +183,16 @@ else
 
         AuthenticationState state = await Authentication.GetAuthenticationStateAsync();
         _isAdmin = state.User.IsInRole("Admin");
+        string? username = state.User.FindFirst(System.Security.Claims.ClaimTypes.Name)?.Value;
+        _canManageTokens = _isAdmin
+            || (username is not null
+                && _path is not null
+                && UserStore.GetDatabasePaths(username).Contains(_path, StringComparer.OrdinalIgnoreCase));
 
         Stats.Updated += OnUpdated;
         await Stats.StartAsync();
         Load();
+        LoadTokens();
 
         if (_isAdmin)
         {
@@ -170,6 +252,56 @@ else
             Console.Error.WriteLine(exception.Message);
         }
     }
+
+    private void LoadTokens()
+    {
+        _tokens = _path is null
+            ? Array.Empty<DatabaseTokenInfo>()
+            : UserStore.ListTokens(_path);
+    }
+
+    private void CreateToken()
+    {
+        if (_path is null)
+        {
+            return;
+        }
+
+        try
+        {
+            _newToken = UserStore.CreateToken(_path, _newTokenName, _newTokenPermission);
+            _newTokenName = string.Empty;
+            _tokenError = null;
+            LoadTokens();
+        }
+        catch (Exception exception)
+        {
+            _tokenError = exception.Message;
+        }
+    }
+
+    private void RevokeToken(DatabaseTokenInfo token)
+    {
+        UserStore.RevokeToken(token.Id);
+        LoadTokens();
+    }
+
+    private async Task CopyNewToken()
+    {
+        if (_newToken is null)
+        {
+            return;
+        }
+
+        await JS.InvokeVoidAsync("navigator.clipboard.writeText", _newToken);
+    }
+
+    private static string PermissionName(DatabaseTokenPermission permission) => permission switch
+    {
+        DatabaseTokenPermission.ReadOnly => "Solo lettura",
+        DatabaseTokenPermission.ReadWrite => "Lettura e scrittura",
+        _ => "Schema e migrazioni"
+    };
 
     private static string? ReadPath(string uri)
     {

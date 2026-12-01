@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Security.Cryptography;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Options;
@@ -358,6 +359,116 @@ DELETE FROM admin_users WHERE username = $username;";
         }
     }
 
+    public IReadOnlyList<DatabaseTokenInfo> ListTokens(string databasePath)
+    {
+        string full = Path.GetFullPath(databasePath);
+        lock (_gate)
+        {
+            using SqliteCommand command = _connection.CreateCommand();
+            command.CommandText = @"
+SELECT id, path, name, permission, created_at, revoked_at
+FROM database_tokens WHERE path = $path ORDER BY created_at;";
+            command.Parameters.AddWithValue("$path", full);
+
+            using SqliteDataReader reader = command.ExecuteReader();
+            var tokens = new List<DatabaseTokenInfo>();
+            while (reader.Read())
+            {
+                tokens.Add(new DatabaseTokenInfo
+                {
+                    Id = reader.GetString(0),
+                    DatabasePath = reader.GetString(1),
+                    Name = reader.GetString(2),
+                    Permission = Enum.Parse<DatabaseTokenPermission>(reader.GetString(3)),
+                    CreatedAtUtc = DateTimeOffset.Parse(
+                        reader.GetString(4), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind),
+                    RevokedAtUtc = reader.IsDBNull(5)
+                        ? null
+                        : DateTimeOffset.Parse(
+                            reader.GetString(5), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind)
+                });
+            }
+
+            return tokens;
+        }
+    }
+
+    public string CreateToken(string databasePath, string name, DatabaseTokenPermission permission)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(databasePath);
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+
+        string full = Path.GetFullPath(databasePath);
+        string plain = "rs_" + Convert.ToBase64String(RandomNumberGenerator.GetBytes(32))
+            .Replace('+', '-').Replace('/', '_').TrimEnd('=');
+        string hash = HashToken(plain);
+
+        lock (_gate)
+        {
+            using SqliteCommand command = _connection.CreateCommand();
+            command.CommandText = @"
+INSERT INTO database_tokens (id, path, name, token_hash, permission, created_at, revoked_at)
+VALUES ($id, $path, $name, $hash, $permission, $created, NULL);";
+            command.Parameters.AddWithValue("$id", Guid.NewGuid().ToString("N"));
+            command.Parameters.AddWithValue("$path", full);
+            command.Parameters.AddWithValue("$name", name.Trim());
+            command.Parameters.AddWithValue("$hash", hash);
+            command.Parameters.AddWithValue("$permission", permission.ToString());
+            command.Parameters.AddWithValue("$created", DateTimeOffset.UtcNow.ToString("O", CultureInfo.InvariantCulture));
+            command.ExecuteNonQuery();
+        }
+
+        return plain;
+    }
+
+    public void RevokeToken(string id)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(id);
+        lock (_gate)
+        {
+            using SqliteCommand command = _connection.CreateCommand();
+            command.CommandText =
+                "UPDATE database_tokens SET revoked_at = $revoked WHERE id = $id AND revoked_at IS NULL;";
+            command.Parameters.AddWithValue("$revoked", DateTimeOffset.UtcNow.ToString("O", CultureInfo.InvariantCulture));
+            command.Parameters.AddWithValue("$id", id);
+            command.ExecuteNonQuery();
+        }
+    }
+
+    public DatabaseTokenMatch? ResolveToken(string token)
+    {
+        if (string.IsNullOrWhiteSpace(token))
+        {
+            return null;
+        }
+
+        string hash = HashToken(token);
+        lock (_gate)
+        {
+            using SqliteCommand command = _connection.CreateCommand();
+            command.CommandText = @"
+SELECT path, permission FROM database_tokens
+WHERE token_hash = $hash AND revoked_at IS NULL;";
+            command.Parameters.AddWithValue("$hash", hash);
+
+            using SqliteDataReader reader = command.ExecuteReader();
+            if (!reader.Read())
+            {
+                return null;
+            }
+
+            return new DatabaseTokenMatch(
+                reader.GetString(0),
+                Enum.Parse<DatabaseTokenPermission>(reader.GetString(1)));
+        }
+    }
+
+    private static string HashToken(string token)
+    {
+        byte[] bytes = SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(token));
+        return Convert.ToHexString(bytes).ToLowerInvariant();
+    }
+
     private int CountDatabasesCore(string username)
     {
         using SqliteCommand command = _connection.CreateCommand();
@@ -434,6 +545,15 @@ CREATE TABLE IF NOT EXISTS user_databases (
     username TEXT NOT NULL COLLATE NOCASE,
     path TEXT NOT NULL COLLATE NOCASE,
     PRIMARY KEY (username, path)
+);
+CREATE TABLE IF NOT EXISTS database_tokens (
+    id TEXT PRIMARY KEY,
+    path TEXT NOT NULL COLLATE NOCASE,
+    name TEXT NOT NULL,
+    token_hash TEXT NOT NULL UNIQUE,
+    permission TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    revoked_at TEXT
 );";
         command.ExecuteNonQuery();
 

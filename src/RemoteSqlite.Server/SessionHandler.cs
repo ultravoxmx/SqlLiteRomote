@@ -17,6 +17,7 @@ public sealed class SessionHandler
     private readonly Stream _stream;
     private readonly ServerOptions _options;
     private readonly WriteQueueRegistry _queues;
+    private readonly IAdminUserStore? _tokens;
     private readonly ILogger _logger;
 
     private readonly Dictionary<string, CachedResponse> _cache = new(StringComparer.Ordinal);
@@ -27,18 +28,21 @@ public sealed class SessionHandler
     private string? _transactionId;
     private string? _databasePath;
     private DatabaseManager? _manager;
+    private DatabaseTokenPermission _permission = DatabaseTokenPermission.Schema;
     private CancellationTokenSource? _sessionCts;
 
     public SessionHandler(
         Stream stream,
         ServerOptions options,
         WriteQueueRegistry queues,
+        IAdminUserStore? tokens,
         ILogger logger)
     {
         _countingStream = new CountingStream(stream);
         _stream = _countingStream;
         _options = options;
         _queues = queues;
+        _tokens = tokens;
         _logger = logger;
     }
 
@@ -108,12 +112,41 @@ public sealed class SessionHandler
     {
         try
         {
-            if (_options.Token is not null && !TokensMatch(request.Token, _options.Token))
+            bool masterToken = _options.Token is not null
+                && TokensMatch(request.Token, _options.Token);
+            DatabaseTokenMatch? databaseToken = null;
+
+            if (!masterToken && !string.IsNullOrWhiteSpace(request.Token))
             {
-                throw new UnauthorizedAccessException("Invalid authentication token.");
+                databaseToken = _tokens?.ResolveToken(request.Token);
+                if (databaseToken is null)
+                {
+                    throw new UnauthorizedAccessException("Invalid authentication token.");
+                }
             }
 
-            _databasePath = _options.ResolveDatabasePath(request.Database);
+            if (!masterToken && _options.Token is not null && databaseToken is null)
+            {
+                throw new UnauthorizedAccessException("An authentication token is required.");
+            }
+
+            string requestedDatabase = databaseToken is not null
+                ? databaseToken.DatabasePath
+                : request.Database;
+
+            if (databaseToken is not null
+                && !string.IsNullOrWhiteSpace(request.Database)
+                && !string.Equals(
+                    Path.GetFullPath(_options.ResolveDatabasePath(request.Database)),
+                    Path.GetFullPath(requestedDatabase),
+                    StringComparison.OrdinalIgnoreCase))
+            {
+                throw new UnauthorizedAccessException(
+                    "The token is not valid for the requested database.");
+            }
+
+            _permission = databaseToken?.Permission ?? DatabaseTokenPermission.Schema;
+            _databasePath = _options.ResolveDatabasePath(requestedDatabase);
             DatabaseManager manager = _queues.Get(_databasePath);
             var builder = new SqliteConnectionStringBuilder
             {
@@ -188,6 +221,7 @@ public sealed class SessionHandler
         try
         {
             _manager?.EnsureRunning();
+            EnsurePermission(SqlClassifier.Classify(request.Sql));
         }
         catch (Exception exception)
         {
@@ -253,6 +287,8 @@ public sealed class SessionHandler
 
     private async Task HandleBeginTransactionAsync(BeginTransactionRequest request, CancellationToken cancellationToken)
     {
+        EnsurePermission(SqlOperation.Write);
+
         SqliteSession session = _session
             ?? throw new InvalidOperationException("The session has no open SQLite connection.");
         if (session.HasActiveTransaction)
@@ -415,6 +451,22 @@ public sealed class SessionHandler
             SqliteErrorCode = sqliteErrorCode,
             NativeErrorCode = nativeErrorCode
         }, cancellationToken).ConfigureAwait(false);
+    }
+
+    private void EnsurePermission(SqlOperation operation)
+    {
+        bool allowed = _permission switch
+        {
+            DatabaseTokenPermission.ReadOnly => operation == SqlOperation.Read,
+            DatabaseTokenPermission.ReadWrite => operation != SqlOperation.Schema,
+            _ => true
+        };
+
+        if (!allowed)
+        {
+            throw new UnauthorizedAccessException(
+                $"The token grants {_permission} access; {operation} operations are not allowed.");
+        }
     }
 
     private static bool TokensMatch(string? provided, string expected)

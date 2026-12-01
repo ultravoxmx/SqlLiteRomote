@@ -354,6 +354,25 @@ implemented yet.
 Database files created by a user are generated inside the configured `DatabaseDirectory` with a
 safe name based on the username; arbitrary file paths are never accepted from the console.
 
+### Database authorization tokens
+
+Each database can have one or more authorization tokens. A token identifies the database and a
+permission level: `ReadOnly` (SELECT only), `ReadWrite` (DML and transactions), or `Schema` (DDL
+and migrations). Tokens are created from the database detail page by the administrator or by a
+user who owns that database. The plaintext token is shown only once; only its SHA-256 hash is
+stored. Tokens can be revoked at any time without affecting other tokens.
+
+When a client connects, it passes the token in the connection string:
+
+```
+Transport=tcp;Server=miohost;Port=5555;Database=app.db;Token=rs_xxx...
+```
+
+The token determines the database and permission. If `Database` is also present it must match
+the token's database, otherwise the server rejects the session. The global `RemoteSqlite:Token`
+from `appsettings.json` remains a master/admin token with full access. Local mode does not use
+tokens because no server is involved.
+
 The console uses a drill-down navigation: **Users → Databases → Details** for administrators
 (user names link to their database list, database names link to the detail page), and
 **Databases → Details** for non-admin users. The detail page shows status, counters, traffic,

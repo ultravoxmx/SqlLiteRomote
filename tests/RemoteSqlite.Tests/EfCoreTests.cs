@@ -27,7 +27,7 @@ public sealed class EfCoreTests : IAsyncLifetime
             DatabaseDirectory = _directory
         };
 
-        _listener = new RemoteSqliteListener(options, new WriteQueueRegistry(), NullLoggerFactory.Instance);
+        _listener = new RemoteSqliteListener(options, new WriteQueueRegistry(), null!, NullLoggerFactory.Instance);
     }
 
     private string ConnectionString =>

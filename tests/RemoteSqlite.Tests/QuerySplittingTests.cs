@@ -29,7 +29,7 @@ public sealed class QuerySplittingTests : IAsyncLifetime, IDisposable
             Port = 0,
             DatabaseDirectory = _directory
         };
-        _listener = new RemoteSqliteListener(options, _queues, NullLoggerFactory.Instance);
+        _listener = new RemoteSqliteListener(options, _queues, null!, NullLoggerFactory.Instance);
     }
 
     public Task InitializeAsync() => _listener.StartAsync(_shutdown.Token);

@@ -189,6 +189,9 @@ Run these checks before declaring the work done:
   functions and extensions. Disable those features.
 - Console statistics are delivered in-process through `StatsNotifier`. Do not add a SignalR hub
   or a second port: no anonymous statistics endpoint is exposed.
+- Each database can have authorization tokens with `ReadOnly`, `ReadWrite` or `Schema`
+  permissions. Pass the token as `Token=<value>` in the connection string; if `Database` is
+  present it must match the token's database. Never log or persist the plaintext token.
 - The console has two roles (`Admin` and `User`). Non-admin users only see databases assigned in
   `user_databases` and can manage those; global settings and user management are Admin-only.
   The default quota is three databases per user. Do not bypass these checks in client code.

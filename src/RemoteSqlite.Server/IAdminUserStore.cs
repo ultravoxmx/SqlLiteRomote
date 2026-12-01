@@ -40,4 +40,12 @@ public interface IAdminUserStore
     void UnassignDatabase(string username, string path);
 
     int CountDatabases(string username);
+
+    IReadOnlyList<DatabaseTokenInfo> ListTokens(string databasePath);
+
+    string CreateToken(string databasePath, string name, DatabaseTokenPermission permission);
+
+    void RevokeToken(string id);
+
+    DatabaseTokenMatch? ResolveToken(string token);
 }

@@ -26,7 +26,7 @@ try
             DatabaseDirectory = workDirectory
         };
 
-        listener = new RemoteSqliteListener(options, new WriteQueueRegistry(), NullLoggerFactory.Instance);
+        listener = new RemoteSqliteListener(options, new WriteQueueRegistry(), null!, NullLoggerFactory.Instance);
         await listener.StartAsync(shutdown.Token);
         port = listener.BoundPort;
         Console.WriteLine($"Server in-process avviato su 127.0.0.1:{port}");
