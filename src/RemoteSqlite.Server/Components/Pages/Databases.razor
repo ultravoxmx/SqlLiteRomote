@@ -4,6 +4,10 @@
 @implements IDisposable
 @inject ConsoleStatsService Stats
 @inject ISettingsStore Settings
+@inject IAdminUserStore Users
+@inject ServerOptions ServerOptions
+@inject AuthenticationStateProvider Authentication
+
 
 <div class="page-head">
     <div>
@@ -18,12 +22,21 @@
     <div class="banner banner-warn">Live updates unavailable: @Stats.ConnectionError</div>
 }
 
+@if (_message is not null)
+{
+    <div class="banner @(_messageOk ? "banner-ok" : "banner-error")">@_message</div>
+}
+
 <section class="panel">
     <div class="panel-head">
         <div>
             <h2>Elenco e statistiche</h2>
             <small>I dati si aggiornano automaticamente ogni secondo</small>
         </div>
+        @if (_canCreateDatabase)
+        {
+            <button class="btn btn-primary" @onclick="CreateDatabase">Nuovo database</button>
+        }
     </div>
     <div class="panel-body table-scroll">
         @if (Stats.Statuses.Length == 0)
@@ -106,10 +119,52 @@
 </div>
 
 @code {
+    private string? _username;
+    private bool _canCreateDatabase;
+    private string? _message;
+    private bool _messageOk;
+
     protected override async Task OnInitializedAsync()
     {
+        AuthenticationState state = await Authentication.GetAuthenticationStateAsync();
+        _username = state.User.FindFirst(System.Security.Claims.ClaimTypes.Name)?.Value;
+        _canCreateDatabase = _username is not null && !state.User.IsInRole("Admin");
+
         Stats.Updated += OnUpdated;
         await Stats.StartAsync();
+    }
+
+    private void CreateDatabase()
+    {
+        if (_username is null)
+        {
+            return;
+        }
+
+        try
+        {
+            string prefix = new string(_username
+                .Select(c => char.IsLetterOrDigit(c) ? char.ToLowerInvariant(c) : '_')
+                .ToArray());
+            string fileName = $"{prefix}_{DateTime.UtcNow:yyyyMMddHHmmss}.db";
+            string path = Path.Combine(ServerOptions.DatabaseDirectory, fileName);
+            if (File.Exists(path))
+            {
+                fileName = $"{prefix}_{Guid.NewGuid():N}.db";
+                path = Path.Combine(ServerOptions.DatabaseDirectory, fileName);
+            }
+
+            File.WriteAllBytes(path, Array.Empty<byte>());
+            Users.AssignDatabase(_username, path);
+            _message = $"Database '{fileName}' created.";
+            _messageOk = true;
+            Stats.Refresh();
+        }
+        catch (Exception exception)
+        {
+            _message = exception.Message;
+            _messageOk = false;
+        }
     }
 
     private void ToggleRunning(DatabaseStatus item)

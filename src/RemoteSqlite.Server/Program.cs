@@ -164,8 +164,13 @@ app.MapPost("/account/login", async (
         return;
     }
 
+    ConsoleUser user = users.GetUser(username.Trim())!;
     var identity = new ClaimsIdentity(
-        new[] { new Claim(ClaimTypes.Name, username.Trim()) },
+        new[]
+        {
+            new Claim(ClaimTypes.Name, user.UserName),
+            new Claim(ClaimTypes.Role, user.IsAdmin ? "Admin" : "User")
+        },
         CookieAuthenticationDefaults.AuthenticationScheme);
     var principal = new ClaimsPrincipal(identity);
     await context.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme, principal);

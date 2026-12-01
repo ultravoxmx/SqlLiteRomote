@@ -12,7 +12,7 @@ namespace RemoteSqlite.Server;
 public sealed class SqliteSettingsStore : ISettingsStore, IAdminUserStore, IDisposable
 {
     private readonly object _gate = new();
-    private readonly PasswordHasher<AdminUser> _hasher =
+    private readonly PasswordHasher<ConsoleUser> _hasher =
         new(Options.Create(new PasswordHasherOptions()));
     private readonly SqliteConnection _connection;
     private RuntimeSettings _settings;
@@ -147,22 +147,53 @@ public sealed class SqliteSettingsStore : ISettingsStore, IAdminUserStore, IDisp
             return false;
         }
 
-        string name = username.Trim();
+        ConsoleUser? user = GetUser(username);
+        if (user is null || !user.IsActive)
+        {
+            return false;
+        }
+
+        PasswordVerificationResult result =
+            _hasher.VerifyHashedPassword(user, user.PasswordHash, password);
+        return result != PasswordVerificationResult.Failed;
+    }
+
+    public ConsoleUser? GetUser(string username)
+    {
+        if (string.IsNullOrWhiteSpace(username))
+        {
+            return null;
+        }
+
         lock (_gate)
         {
             using SqliteCommand command = _connection.CreateCommand();
-            command.CommandText = "SELECT password_hash FROM admin_users WHERE username = $username;";
-            command.Parameters.AddWithValue("$username", name);
+            command.CommandText = @"
+SELECT username, password_hash, is_admin, is_active, max_databases
+FROM admin_users WHERE username = $username;";
+            command.Parameters.AddWithValue("$username", username.Trim());
 
-            string? hash = command.ExecuteScalar() as string;
-            if (hash is null)
+            using SqliteDataReader reader = command.ExecuteReader();
+            return reader.Read() ? ReadUser(reader) : null;
+        }
+    }
+
+    public IReadOnlyList<ConsoleUser> ListUsers()
+    {
+        lock (_gate)
+        {
+            using SqliteCommand command = _connection.CreateCommand();
+            command.CommandText = @"
+SELECT username, password_hash, is_admin, is_active, max_databases
+FROM admin_users ORDER BY username;";
+            using SqliteDataReader reader = command.ExecuteReader();
+            var users = new List<ConsoleUser>();
+            while (reader.Read())
             {
-                return false;
+                users.Add(ReadUser(reader));
             }
 
-            var user = new AdminUser { UserName = name, PasswordHash = hash };
-            PasswordVerificationResult result = _hasher.VerifyHashedPassword(user, hash, password);
-            return result != PasswordVerificationResult.Failed;
+            return users;
         }
     }
 
@@ -174,26 +205,204 @@ public sealed class SqliteSettingsStore : ISettingsStore, IAdminUserStore, IDisp
         string name = username.Trim();
         lock (_gate)
         {
-            using (SqliteCommand count = _connection.CreateCommand())
+            ConsoleUser? existing = GetUserCore(name);
+            if (existing is null)
             {
-                count.CommandText = "SELECT COUNT(*) FROM admin_users;";
-                if (Convert.ToInt64(count.ExecuteScalar()) > 0)
-                {
-                    return;
-                }
+                string hash = _hasher.HashPassword(new ConsoleUser { UserName = name }, password);
+                using SqliteCommand insert = _connection.CreateCommand();
+                insert.CommandText = @"
+INSERT INTO admin_users (username, password_hash, is_admin, is_active, max_databases)
+VALUES ($username, $hash, 1, 1, 3);";
+                insert.Parameters.AddWithValue("$username", name);
+                insert.Parameters.AddWithValue("$hash", hash);
+                insert.ExecuteNonQuery();
+                return;
             }
 
-            var user = new AdminUser { UserName = name };
-            string hash = _hasher.HashPassword(user, password);
+            if (!existing.IsAdmin)
+            {
+                using SqliteCommand update = _connection.CreateCommand();
+                update.CommandText = "UPDATE admin_users SET is_admin = 1, is_active = 1 WHERE username = $username;";
+                update.Parameters.AddWithValue("$username", name);
+                update.ExecuteNonQuery();
+            }
+        }
+    }
 
+    public void CreateUser(string username, string password, int maxDatabases, bool isAdmin = false)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(username);
+        ArgumentException.ThrowIfNullOrEmpty(password);
+        if (maxDatabases < 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(maxDatabases));
+        }
+
+        string name = username.Trim();
+        lock (_gate)
+        {
+            if (GetUserCore(name) is not null)
+            {
+                throw new InvalidOperationException($"User '{name}' already exists.");
+            }
+
+            string hash = _hasher.HashPassword(new ConsoleUser { UserName = name }, password);
             using SqliteCommand insert = _connection.CreateCommand();
-            insert.CommandText =
-                "INSERT INTO admin_users (username, password_hash) VALUES ($username, $hash);";
+            insert.CommandText = @"
+INSERT INTO admin_users (username, password_hash, is_admin, is_active, max_databases)
+VALUES ($username, $hash, $admin, 1, $max);";
             insert.Parameters.AddWithValue("$username", name);
             insert.Parameters.AddWithValue("$hash", hash);
+            insert.Parameters.AddWithValue("$admin", isAdmin ? 1 : 0);
+            insert.Parameters.AddWithValue("$max", maxDatabases);
             insert.ExecuteNonQuery();
         }
     }
+
+    public void SetPassword(string username, string password)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(password);
+        lock (_gate)
+        {
+            ConsoleUser user = RequireUser(username);
+            string hash = _hasher.HashPassword(user, password);
+            using SqliteCommand command = _connection.CreateCommand();
+            command.CommandText = "UPDATE admin_users SET password_hash = $hash WHERE username = $username;";
+            command.Parameters.AddWithValue("$hash", hash);
+            command.Parameters.AddWithValue("$username", user.UserName);
+            command.ExecuteNonQuery();
+        }
+    }
+
+    public void SetActive(string username, bool active) =>
+        UpdateUserFlag(username, "is_active", active);
+
+    public void SetAdmin(string username, bool isAdmin) =>
+        UpdateUserFlag(username, "is_admin", isAdmin);
+
+    public void DeleteUser(string username)
+    {
+        lock (_gate)
+        {
+            ConsoleUser user = RequireUser(username);
+            using SqliteCommand command = _connection.CreateCommand();
+            command.CommandText = @"
+DELETE FROM user_databases WHERE username = $username;
+DELETE FROM admin_users WHERE username = $username;";
+            command.Parameters.AddWithValue("$username", user.UserName);
+            command.ExecuteNonQuery();
+        }
+    }
+
+    public IReadOnlyList<string> GetDatabasePaths(string username)
+    {
+        lock (_gate)
+        {
+            string name = RequireUser(username).UserName;
+            using SqliteCommand command = _connection.CreateCommand();
+            command.CommandText = "SELECT path FROM user_databases WHERE username = $username ORDER BY path;";
+            command.Parameters.AddWithValue("$username", name);
+
+            using SqliteDataReader reader = command.ExecuteReader();
+            var paths = new List<string>();
+            while (reader.Read())
+            {
+                paths.Add(reader.GetString(0));
+            }
+
+            return paths;
+        }
+    }
+
+    public void AssignDatabase(string username, string path)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(path);
+        string full = Path.GetFullPath(path);
+
+        lock (_gate)
+        {
+            ConsoleUser user = RequireUser(username);
+            if (CountDatabasesCore(user.UserName) >= user.MaxDatabases)
+            {
+                throw new InvalidOperationException(
+                    $"User '{user.UserName}' already has the maximum of {user.MaxDatabases} databases.");
+            }
+
+            using SqliteCommand command = _connection.CreateCommand();
+            command.CommandText =
+                "INSERT OR IGNORE INTO user_databases (username, path) VALUES ($username, $path);";
+            command.Parameters.AddWithValue("$username", user.UserName);
+            command.Parameters.AddWithValue("$path", full);
+            command.ExecuteNonQuery();
+        }
+    }
+
+    public void UnassignDatabase(string username, string path)
+    {
+        lock (_gate)
+        {
+            string name = RequireUser(username).UserName;
+            using SqliteCommand command = _connection.CreateCommand();
+            command.CommandText = "DELETE FROM user_databases WHERE username = $username AND path = $path;";
+            command.Parameters.AddWithValue("$username", name);
+            command.Parameters.AddWithValue("$path", Path.GetFullPath(path));
+            command.ExecuteNonQuery();
+        }
+    }
+
+    public int CountDatabases(string username)
+    {
+        lock (_gate)
+        {
+            return CountDatabasesCore(RequireUser(username).UserName);
+        }
+    }
+
+    private int CountDatabasesCore(string username)
+    {
+        using SqliteCommand command = _connection.CreateCommand();
+        command.CommandText = "SELECT COUNT(*) FROM user_databases WHERE username = $username;";
+        command.Parameters.AddWithValue("$username", username);
+        return Convert.ToInt32(command.ExecuteScalar());
+    }
+
+    private void UpdateUserFlag(string username, string column, bool value)
+    {
+        lock (_gate)
+        {
+            ConsoleUser user = RequireUser(username);
+            using SqliteCommand command = _connection.CreateCommand();
+            command.CommandText = $"UPDATE admin_users SET {column} = $value WHERE username = $username;";
+            command.Parameters.AddWithValue("$value", value ? 1 : 0);
+            command.Parameters.AddWithValue("$username", user.UserName);
+            command.ExecuteNonQuery();
+        }
+    }
+
+    private ConsoleUser RequireUser(string username) =>
+        GetUserCore(username)
+        ?? throw new InvalidOperationException($"User '{username}' does not exist.");
+
+    private ConsoleUser? GetUserCore(string username)
+    {
+        using SqliteCommand command = _connection.CreateCommand();
+        command.CommandText = @"
+SELECT username, password_hash, is_admin, is_active, max_databases
+FROM admin_users WHERE username = $username;";
+        command.Parameters.AddWithValue("$username", username.Trim());
+
+        using SqliteDataReader reader = command.ExecuteReader();
+        return reader.Read() ? ReadUser(reader) : null;
+    }
+
+    private static ConsoleUser ReadUser(SqliteDataReader reader) => new()
+    {
+        UserName = reader.GetString(0),
+        PasswordHash = reader.GetString(1),
+        IsAdmin = reader.GetInt32(2) != 0,
+        IsActive = reader.GetInt32(3) != 0,
+        MaxDatabases = reader.GetInt32(4)
+    };
 
     public void Dispose()
     {
@@ -216,9 +425,39 @@ CREATE TABLE IF NOT EXISTS databases (
 );
 CREATE TABLE IF NOT EXISTS admin_users (
     username TEXT PRIMARY KEY COLLATE NOCASE,
-    password_hash TEXT NOT NULL
+    password_hash TEXT NOT NULL,
+    is_admin INTEGER NOT NULL DEFAULT 0,
+    is_active INTEGER NOT NULL DEFAULT 1,
+    max_databases INTEGER NOT NULL DEFAULT 3
+);
+CREATE TABLE IF NOT EXISTS user_databases (
+    username TEXT NOT NULL COLLATE NOCASE,
+    path TEXT NOT NULL COLLATE NOCASE,
+    PRIMARY KEY (username, path)
 );";
         command.ExecuteNonQuery();
+
+        EnsureColumn("admin_users", "is_admin", "INTEGER NOT NULL DEFAULT 0");
+        EnsureColumn("admin_users", "is_active", "INTEGER NOT NULL DEFAULT 1");
+        EnsureColumn("admin_users", "max_databases", "INTEGER NOT NULL DEFAULT 3");
+    }
+
+    private void EnsureColumn(string table, string column, string definition)
+    {
+        using SqliteCommand command = _connection.CreateCommand();
+        command.CommandText = $"PRAGMA table_info({table});";
+        using SqliteDataReader reader = command.ExecuteReader();
+        while (reader.Read())
+        {
+            if (string.Equals(reader.GetString(1), column, StringComparison.OrdinalIgnoreCase))
+            {
+                return;
+            }
+        }
+
+        using SqliteCommand alter = _connection.CreateCommand();
+        alter.CommandText = $"ALTER TABLE {table} ADD COLUMN {column} {definition};";
+        alter.ExecuteNonQuery();
     }
 
     private RuntimeSettings? LoadSettings()

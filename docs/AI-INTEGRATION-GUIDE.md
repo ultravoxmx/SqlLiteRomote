@@ -189,6 +189,9 @@ Run these checks before declaring the work done:
   functions and extensions. Disable those features.
 - Console statistics are delivered in-process through `StatsNotifier`. Do not add a SignalR hub
   or a second port: no anonymous statistics endpoint is exposed.
+- The console has two roles (`Admin` and `User`). Non-admin users only see databases assigned in
+  `user_databases` and can manage those; global settings and user management are Admin-only.
+  The default quota is three databases per user. Do not bypass these checks in client code.
 - Results are materialized in the client before the reader is returned, so EF Core split queries
   can keep a parent reader open while running child queries. Do not restore a single-reader gate.
 - The Windows installer (WiX v3) is present but currently has a known issue registering the

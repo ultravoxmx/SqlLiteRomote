@@ -40,7 +40,7 @@ public sealed class DatabaseCatalogTests : IDisposable
         };
 
         using var queues = new WriteQueueRegistry();
-        var catalog = new DatabaseCatalog(options, store, queues);
+        var catalog = new DatabaseCatalog(options, store, store, queues);
 
         IReadOnlyList<string> paths = catalog.ListPaths();
 

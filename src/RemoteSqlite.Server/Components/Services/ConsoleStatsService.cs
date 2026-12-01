@@ -1,4 +1,6 @@
 using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Components.Authorization;
+using System.Security.Claims;
 
 namespace RemoteSqlite.Server.Components.Services;
 
@@ -12,18 +14,24 @@ public sealed class ConsoleStatsService : IAsyncDisposable
     private readonly WriteQueueRegistry _queues;
     private readonly DatabaseCatalog _catalog;
     private readonly StatsNotifier _notifier;
+    private readonly AuthenticationStateProvider _authentication;
+    private string? _username;
+    private bool _isAdmin;
+    private HashSet<string> _allowedPaths = new(StringComparer.OrdinalIgnoreCase);
     private bool _started;
 
     public ConsoleStatsService(
         ISettingsStore settings,
         WriteQueueRegistry queues,
         DatabaseCatalog catalog,
-        StatsNotifier notifier)
+        StatsNotifier notifier,
+        AuthenticationStateProvider authentication)
     {
         _settings = settings;
         _queues = queues;
         _catalog = catalog;
         _notifier = notifier;
+        _authentication = authentication;
     }
 
     public DatabaseStatus[] Statuses { get; private set; } = Array.Empty<DatabaseStatus>();
@@ -32,28 +40,35 @@ public sealed class ConsoleStatsService : IAsyncDisposable
 
     public event Action? Updated;
 
-    public Task StartAsync()
+    public async Task StartAsync()
     {
+        AuthenticationState state = await _authentication.GetAuthenticationStateAsync();
+        _username = state.User.FindFirst(ClaimTypes.Name)?.Value;
+        _isAdmin = state.User.IsInRole("Admin");
         Refresh(notify: false);
         if (_started)
         {
-            return Task.CompletedTask;
+            return;
         }
 
         _started = true;
         _notifier.Updated += OnStatsUpdated;
-        return Task.CompletedTask;
     }
 
     private void OnStatsUpdated(DatabaseStatus[] statuses)
     {
-        Statuses = statuses;
+        Statuses = statuses
+            .Where(status => _allowedPaths.Contains(Path.GetFullPath(status.Path)))
+            .ToArray();
         Updated?.Invoke();
     }
 
     public void Refresh(bool notify = true)
     {
-        Statuses = _catalog.ListPaths().Select(path =>
+        IReadOnlyList<string> paths = _catalog.ListPathsFor(_username, _isAdmin);
+        _allowedPaths = new HashSet<string>(paths, StringComparer.OrdinalIgnoreCase);
+
+        Statuses = paths.Select(path =>
         {
             DatabaseSetting? setting = _settings.GetDatabase(path);
             long fileSize = AdminFormat.FileSize(path);

@@ -338,6 +338,22 @@ DNS names or IPs (Profile B), extend the `setup` custom action in `Product.wxs` 
   proteggere. La console resta protetta dalla sola autenticazione a cookie.
   Per ora la si esponga solo su localhost o su una rete interna (default `127.0.0.1`).
 
+### Users and database ownership
+
+The console supports two roles. The seeded `admin` user has full access: all databases, the
+global settings page and the **Users** page. Non-admin users see only the databases assigned to
+them and can create, rename, start/stop and configure those databases, but cannot access global
+settings or other users' data. Every user can own at most three databases by default; the limit
+is stored per user and can be changed by the administrator.
+
+The administrator creates users from the **Users** page (username, password, quota, optional
+admin role), resets their passwords, activates/deactivates them, and assigns or unassigns
+database files. Passwords are stored only as PBKDF2 hashes. Self-service registration is not
+implemented yet.
+
+Database files created by a user are generated inside the configured `DatabaseDirectory` with a
+safe name based on the username; arbitrary file paths are never accepted from the console.
+
 Il server ascolta sia su TCP sia sulla named pipe `\\.\pipe\remotesqlite` (configurabile).
 Per usare la pipe dal client:
 

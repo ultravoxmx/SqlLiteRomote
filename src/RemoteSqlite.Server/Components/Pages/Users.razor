@@ -1,0 +1,220 @@
+@page "/users"
+@attribute [Authorize(Roles = "Admin")]
+@rendermode InteractiveServer
+@inject IAdminUserStore UserStore
+@inject DatabaseCatalog Catalog
+
+<div class="page-head">
+    <div>
+        <h1>Utenti</h1>
+        <p>Gestione degli accessi alla dashboard e dei database assegnati</p>
+    </div>
+</div>
+
+@if (_message is not null)
+{
+    <div class="banner @(_messageOk ? "banner-ok" : "banner-error")">@_message</div>
+}
+
+<section class="panel">
+    <div class="panel-head">
+        <div>
+            <h2>Nuovo utente</h2>
+            <small>Gli utenti non admin gestiscono solo i database assegnati</small>
+        </div>
+    </div>
+    <div class="panel-body form-grid">
+        <div class="field">
+            <label for="new-user">Nome utente</label>
+            <input id="new-user" @bind="_newUser" />
+        </div>
+        <div class="field">
+            <label for="new-password">Password</label>
+            <input id="new-password" type="password" @bind="_newPassword" />
+        </div>
+        <div class="field">
+            <label for="new-max">Database massimi</label>
+            <InputNumber id="new-max" @bind-Value="_newMaxDatabases" />
+        </div>
+        <div class="field">
+            <label class="check-row">
+                <input type="checkbox" @bind="_newIsAdmin" /> Amministratore
+            </label>
+        </div>
+    </div>
+    <div class="panel-body">
+        <button class="btn btn-primary" @onclick="CreateUser">Crea utente</button>
+    </div>
+</section>
+
+<section class="panel">
+    <div class="panel-head">
+        <div>
+            <h2>Utenti esistenti</h2>
+            <small>@_users.Count utente/i</small>
+        </div>
+    </div>
+    <div class="panel-body table-scroll">
+        @foreach (ConsoleUser user in _users)
+        {
+            <div class="user-card">
+                <div class="user-card-head">
+                    <strong>@user.UserName</strong>
+                    <span class="pill @(user.IsAdmin ? "pill-blue" : "")">
+                        @(user.IsAdmin ? "Admin" : "User")
+                    </span>
+                    <span class="pill @(user.IsActive ? "" : "pill-blue")">
+                        @(user.IsActive ? "Attivo" : "Disattivato")
+                    </span>
+                    <span class="muted">@UserStore.CountDatabases(user.UserName)/@user.MaxDatabases database</span>
+                </div>
+
+                <div class="user-card-actions">
+                    <button class="btn btn-ghost" @onclick="@(() => ToggleActive(user))">
+                        @(user.IsActive ? "Disattiva" : "Attiva")
+                    </button>
+                    <button class="btn btn-ghost" @onclick="@(() => ToggleAdmin(user))">
+                        @(user.IsAdmin ? "Rimuovi admin" : "Rendi admin")
+                    </button>
+                    <button class="btn btn-danger" @onclick="@(() => RemoveUser(user))">Rimuovi</button>
+                </div>
+
+                <div class="field">
+                    <label>Nuova password</label>
+                    <div class="inline-form">
+                        <input type="password" @bind="_resetPasswords[user.UserName]" />
+                        <button class="btn btn-ghost" @onclick="@(() => ResetPassword(user))">Imposta</button>
+                    </div>
+                </div>
+
+                @if (!user.IsAdmin)
+                {
+                    <div class="field">
+                        <label>Database assegnati</label>
+                        <div class="db-assignments">
+                            @foreach (string path in _databasePaths)
+                            {
+                                <label class="check-row">
+                                    <input type="checkbox"
+                                           checked="@_assignments[user.UserName].Contains(path)"
+                                           @onchange="@(args => ToggleAssignment(user, path, bool.Parse(args.Value?.ToString() ?? "false")))" />
+                                    <span title="@path">@Path.GetFileName(path)</span>
+                                </label>
+                            }
+                        </div>
+                    </div>
+                }
+            </div>
+        }
+    </div>
+</section>
+
+@code {
+    private IReadOnlyList<ConsoleUser> _users = Array.Empty<ConsoleUser>();
+    private IReadOnlyList<string> _databasePaths = Array.Empty<string>();
+    private readonly Dictionary<string, HashSet<string>> _assignments = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, string> _resetPasswords = new(StringComparer.OrdinalIgnoreCase);
+
+    private string _newUser = string.Empty;
+    private string _newPassword = string.Empty;
+    private int _newMaxDatabases = 3;
+    private bool _newIsAdmin;
+    private string? _message;
+    private bool _messageOk;
+
+    protected override void OnInitialized() => Reload();
+
+    private void Reload()
+    {
+        _users = UserStore.ListUsers();
+        _databasePaths = Catalog.ListPaths();
+        _assignments.Clear();
+        foreach (ConsoleUser user in _users)
+        {
+            _assignments[user.UserName] =
+                new HashSet<string>(UserStore.GetDatabasePaths(user.UserName), StringComparer.OrdinalIgnoreCase);
+            _resetPasswords[user.UserName] = string.Empty;
+        }
+    }
+
+    private void Report(string message, bool ok = true)
+    {
+        _message = message;
+        _messageOk = ok;
+    }
+
+    private void CreateUser()
+    {
+        try
+        {
+            UserStore.CreateUser(_newUser, _newPassword, _newMaxDatabases, _newIsAdmin);
+            _newUser = string.Empty;
+            _newPassword = string.Empty;
+            _newIsAdmin = false;
+            Report("User created.");
+            Reload();
+        }
+        catch (Exception exception)
+        {
+            Report(exception.Message, false);
+        }
+    }
+
+    private void ToggleActive(ConsoleUser user)
+    {
+        UserStore.SetActive(user.UserName, !user.IsActive);
+        Report($"User '{user.UserName}' updated.");
+        Reload();
+    }
+
+    private void ToggleAdmin(ConsoleUser user)
+    {
+        UserStore.SetAdmin(user.UserName, !user.IsAdmin);
+        Report($"User '{user.UserName}' updated.");
+        Reload();
+    }
+
+    private void RemoveUser(ConsoleUser user)
+    {
+        UserStore.DeleteUser(user.UserName);
+        Report($"User '{user.UserName}' removed.");
+        Reload();
+    }
+
+    private void ResetPassword(ConsoleUser user)
+    {
+        string password = _resetPasswords[user.UserName];
+        if (string.IsNullOrEmpty(password))
+        {
+            Report("Enter a password first.", false);
+            return;
+        }
+
+        UserStore.SetPassword(user.UserName, password);
+        _resetPasswords[user.UserName] = string.Empty;
+        Report($"Password updated for '{user.UserName}'.");
+    }
+
+    private void ToggleAssignment(ConsoleUser user, string path, bool enabled)
+    {
+        try
+        {
+            if (enabled)
+            {
+                UserStore.AssignDatabase(user.UserName, path);
+            }
+            else
+            {
+                UserStore.UnassignDatabase(user.UserName, path);
+            }
+
+            Report($"Database assignment updated for '{user.UserName}'.");
+        }
+        catch (Exception exception)
+        {
+            Report(exception.Message, false);
+        }
+
+        Reload();
+    }
+}
