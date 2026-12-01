@@ -1,0 +1,196 @@
+@page "/databases/details"
+@attribute [Authorize]
+@rendermode InteractiveServer
+@implements IDisposable
+@inject ConsoleStatsService Stats
+@inject ISettingsStore Settings
+@inject IAdminUserStore UserStore
+@inject NavigationManager Navigation
+@inject AuthenticationStateProvider Authentication
+
+<div class="page-head">
+    <div>
+        <h1>Dettaglio database</h1>
+        <p>Stato, statistiche e controlli</p>
+    </div>
+    <a class="btn btn-ghost" href="/databases">Indietro</a>
+</div>
+
+@if (_status is null)
+{
+    <div class="banner banner-warn">Database non trovato o non accessibile.</div>
+}
+else
+{
+    <section class="panel">
+        <div class="panel-head">
+            <div>
+                <h2>@_status.DisplayName</h2>
+                <small title="@_status.Path">@_status.Path</small>
+            </div>
+            <span class="state-badge @(_status.IsRunning ? "badge-active" : "badge-inactive")">
+                @(_status.IsRunning ? "Attivo" : "Fermato")
+            </span>
+        </div>
+        <div class="panel-body">
+            <div class="detail-grid">
+                <div class="detail-item"><span>Dimensione</span><strong>@AdminFormat.Bytes(_status.FileSizeBytes)</strong></div>
+                <div class="detail-item"><span>Richieste</span><strong>@AdminFormat.Count(_status.Stats.RequestsIn)</strong></div>
+                <div class="detail-item"><span>Letture</span><strong>@AdminFormat.Count(_status.Stats.Reads)</strong></div>
+                <div class="detail-item"><span>Scritture</span><strong>@AdminFormat.Count(_status.Stats.Writes)</strong></div>
+                <div class="detail-item"><span>Byte in</span><strong>@AdminFormat.Bytes(_status.Stats.BytesIn)</strong></div>
+                <div class="detail-item"><span>Byte out</span><strong>@AdminFormat.Bytes(_status.Stats.BytesOut)</strong></div>
+                <div class="detail-item"><span>In coda</span><strong>@_status.Stats.Queued</strong></div>
+                <div class="detail-item"><span>In esecuzione</span><strong>@_status.Stats.Running</strong></div>
+                <div class="detail-item"><span>Attesa media</span><strong>@_status.Stats.AverageWaitMs.ToString("0.#") ms</strong></div>
+                <div class="detail-item"><span>Sessioni attive</span><strong>@_status.Stats.ActiveSessions</strong></div>
+            </div>
+        </div>
+    </section>
+
+    <section class="panel">
+        <div class="panel-head">
+            <div>
+                <h2>Controlli</h2>
+                <small>Le modifiche valgono dalle richieste successive</small>
+            </div>
+        </div>
+        <div class="panel-body controls-row">
+            <label class="check-row">
+                <input type="checkbox"
+                       checked="@_status.ParallelSelect"
+                       @onchange="@(args => SetParallel(bool.Parse(args.Value?.ToString() ?? "false")))" />
+                SELECT in parallelo
+            </label>
+            <button class="btn @(_status.IsRunning ? "btn-danger" : "btn-success")" @onclick="ToggleRunning">
+                @(_status.IsRunning ? "Ferma" : "Avvia")
+            </button>
+        </div>
+    </section>
+
+    @if (_isAdmin)
+    {
+        <section class="panel">
+            <div class="panel-head">
+                <div>
+                    <h2>Utenti con accesso</h2>
+                    <small>Seleziona chi può gestire questo database</small>
+                </div>
+            </div>
+            <div class="panel-body">
+                @foreach (ConsoleUser user in _users)
+                {
+                    <label class="check-row user-assignment">
+                        <input type="checkbox"
+                               checked="@_assignedUsers.Contains(user.UserName)"
+                               @onchange="@(args => ToggleUser(user.UserName, bool.Parse(args.Value?.ToString() ?? "false")))" />
+                        <span class="avatar-small">@Initial(user.UserName)</span>
+                        <strong>@user.UserName</strong>
+                        <span class="muted">@(user.IsAdmin ? "Admin" : $"{UserStore.CountDatabases(user.UserName)}/{user.MaxDatabases} database")</span>
+                    </label>
+                }
+            </div>
+        </section>
+    }
+}
+
+@code {
+    private string? _path;
+    private DatabaseStatus? _status;
+    private bool _isAdmin;
+    private IReadOnlyList<ConsoleUser> _users = Array.Empty<ConsoleUser>();
+    private readonly HashSet<string> _assignedUsers = new(StringComparer.OrdinalIgnoreCase);
+
+    protected override async Task OnInitializedAsync()
+    {
+        _path = ReadPath(Navigation.Uri);
+
+        AuthenticationState state = await Authentication.GetAuthenticationStateAsync();
+        _isAdmin = state.User.IsInRole("Admin");
+
+        Stats.Updated += OnUpdated;
+        await Stats.StartAsync();
+        Load();
+
+        if (_isAdmin)
+        {
+            _users = UserStore.ListUsers();
+            foreach (ConsoleUser user in _users)
+            {
+                if (UserStore.GetDatabasePaths(user.UserName).Contains(_path ?? string.Empty, StringComparer.OrdinalIgnoreCase))
+                {
+                    _assignedUsers.Add(user.UserName);
+                }
+            }
+        }
+    }
+
+    private void Load() => _status = _path is null ? null : Stats.Find(_path);
+
+    private void OnUpdated()
+    {
+        Load();
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    private void SetParallel(bool enabled)
+    {
+        if (_status is null) return;
+        Settings.UpdateDatabase(_status.Path, setting => setting.ParallelSelect = enabled);
+        Stats.Refresh();
+        Load();
+    }
+
+    private void ToggleRunning()
+    {
+        if (_status is null) return;
+        Settings.UpdateDatabase(_status.Path, setting => setting.IsRunning = !setting.IsRunning);
+        Stats.Refresh();
+        Load();
+    }
+
+    private void ToggleUser(string username, bool enabled)
+    {
+        if (_path is null) return;
+        try
+        {
+            if (enabled)
+            {
+                UserStore.AssignDatabase(username, _path);
+                _assignedUsers.Add(username);
+            }
+            else
+            {
+                UserStore.UnassignDatabase(username, _path);
+                _assignedUsers.Remove(username);
+            }
+        }
+        catch (Exception exception)
+        {
+            Console.Error.WriteLine(exception.Message);
+        }
+    }
+
+    private static string? ReadPath(string uri)
+    {
+        int index = uri.IndexOf("?path=", StringComparison.OrdinalIgnoreCase);
+        if (index < 0)
+        {
+            return null;
+        }
+
+        string value = uri[(index + 6)..];
+        int end = value.IndexOf('&');
+        if (end >= 0)
+        {
+            value = value[..end];
+        }
+
+        return string.IsNullOrWhiteSpace(value) ? null : Uri.UnescapeDataString(value);
+    }
+
+    private static string Initial(string name) =>
+        string.IsNullOrEmpty(name) ? "?" : char.ToUpperInvariant(name[0]).ToString();
+
+    public void Dispose() => Stats.Updated -= OnUpdated;
+}

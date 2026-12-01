@@ -1,0 +1,140 @@
+@page "/users/{Username}"
+@attribute [Authorize(Roles = "Admin")]
+@rendermode InteractiveServer
+@inject IAdminUserStore UserStore
+@inject DatabaseCatalog Catalog
+@inject NavigationManager Navigation
+
+<div class="page-head">
+    <div>
+        <h1>Utente: @Username</h1>
+        <p>Database assegnati e dettagli di accesso</p>
+    </div>
+    <a class="btn btn-ghost" href="/users">Indietro</a>
+</div>
+
+@if (_user is null)
+{
+    <div class="banner banner-warn">Utente non trovato.</div>
+}
+else
+{
+    <section class="panel">
+        <div class="panel-head">
+            <div>
+                <h2>Profilo</h2>
+                <small>Il livello successivo è il database, poi i suoi dettagli</small>
+            </div>
+        </div>
+        <div class="panel-body">
+            <div class="detail-grid">
+                <div class="detail-item"><span>Ruolo</span><strong>@(_user.IsAdmin ? "Admin" : "User")</strong></div>
+                <div class="detail-item"><span>Stato</span><strong>@(_user.IsActive ? "Attivo" : "Disattivato")</strong></div>
+                <div class="detail-item"><span>Database</span><strong>@_paths.Count/@_user.MaxDatabases</strong></div>
+            </div>
+        </div>
+    </section>
+
+    <section class="panel">
+        <div class="panel-head">
+            <div>
+                <h2>Database di @Username</h2>
+                <small>Clicca un database per voirne i dettagli</small>
+            </div>
+        </div>
+        <div class="panel-body">
+            @if (_paths.Count == 0)
+            {
+                <div class="empty">Nessun database assegnato a questo utente.</div>
+            }
+            else
+            {
+                <div class="detail-links">
+                    @foreach (string path in _paths)
+                    {
+                        <a class="detail-link" href="@DetailsUrl(path)">
+                            <span class="avatar-small">DB</span>
+                            <span>
+                                <strong>@Path.GetFileName(path)</strong>
+                                <small title="@path">@path</small>
+                            </span>
+                            <span class="chevron">›</span>
+                        </a>
+                    }
+                </div>
+            }
+        </div>
+    </section>
+
+    <section class="panel">
+        <div class="panel-head">
+            <div>
+                <h2>Database disponibili</h2>
+                <small>Assegna o rimuovi database per questo utente</small>
+            </div>
+        </div>
+        <div class="panel-body">
+            @foreach (string path in Catalog.ListPaths())
+            {
+                <label class="check-row user-assignment">
+                    <input type="checkbox"
+                           checked="@_assigned.Contains(path)"
+                           @onchange="@(args => Toggle(path, bool.Parse(args.Value?.ToString() ?? "false")))" />
+                    <span title="@path">@Path.GetFileName(path)</span>
+                </label>
+            }
+        </div>
+    </section>
+}
+
+@code {
+    [Parameter]
+    public string? Username { get; set; }
+
+    private ConsoleUser? _user;
+    private IReadOnlyList<string> _paths = Array.Empty<string>();
+    private readonly HashSet<string> _assigned = new(StringComparer.OrdinalIgnoreCase);
+
+    protected override void OnInitialized() => Load();
+
+    private void Load()
+    {
+        _user = Username is null ? null : UserStore.GetUser(Username);
+        _paths = Username is null
+            ? Array.Empty<string>()
+            : UserStore.GetDatabasePaths(Username);
+
+        _assigned.Clear();
+        foreach (string path in _paths)
+        {
+            _assigned.Add(path);
+        }
+    }
+
+    private void Toggle(string path, bool enabled)
+    {
+        if (Username is null) return;
+        try
+        {
+            if (enabled)
+            {
+                UserStore.AssignDatabase(Username, path);
+                _assigned.Add(path);
+            }
+            else
+            {
+                UserStore.UnassignDatabase(Username, path);
+                _assigned.Remove(path);
+            }
+        }
+        catch (Exception exception)
+        {
+            Console.Error.WriteLine(exception.Message);
+        }
+
+        Load();
+    }
+
+    private static string DetailsUrl(string path) =>
+        $"/databases/details?path={Uri.EscapeDataString(path)}";
+}

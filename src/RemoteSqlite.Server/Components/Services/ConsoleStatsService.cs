@@ -55,6 +55,13 @@ public sealed class ConsoleStatsService : IAsyncDisposable
         _notifier.Updated += OnStatsUpdated;
     }
 
+    public DatabaseStatus? Find(string path)
+    {
+        string full = Path.GetFullPath(path);
+        return Statuses.FirstOrDefault(status =>
+            string.Equals(Path.GetFullPath(status.Path), full, StringComparison.OrdinalIgnoreCase));
+    }
+
     private void OnStatsUpdated(DatabaseStatus[] statuses)
     {
         Statuses = statuses

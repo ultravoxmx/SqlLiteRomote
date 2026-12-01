@@ -354,6 +354,12 @@ implemented yet.
 Database files created by a user are generated inside the configured `DatabaseDirectory` with a
 safe name based on the username; arbitrary file paths are never accepted from the console.
 
+The console uses a drill-down navigation: **Users → Databases → Details** for administrators
+(user names link to their database list, database names link to the detail page), and
+**Databases → Details** for non-admin users. The detail page shows status, counters, traffic,
+queue values, `ParallelSelect`, Start/Stop, and — for administrators only — the list of users
+with access to that database.
+
 Il server ascolta sia su TCP sia sulla named pipe `\\.\pipe\remotesqlite` (configurabile).
 Per usare la pipe dal client:
 

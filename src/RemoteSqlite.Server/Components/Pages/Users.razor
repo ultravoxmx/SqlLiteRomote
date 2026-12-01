@@ -74,7 +74,7 @@
                         <td>
                             <div class="user-cell">
                                 <span class="avatar-small">@Initial(user.UserName)</span>
-                                <strong>@user.UserName</strong>
+                                <a class="user-link" href="/users/@Uri.EscapeDataString(user.UserName)"><strong>@user.UserName</strong></a>
                             </div>
                         </td>
                         <td>
