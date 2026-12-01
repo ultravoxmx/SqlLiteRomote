@@ -55,42 +55,100 @@
         </div>
     </div>
     <div class="panel-body table-scroll">
-        @foreach (ConsoleUser user in _users)
-        {
-            <div class="user-card">
-                <div class="user-card-head">
-                    <strong>@user.UserName</strong>
-                    <span class="pill @(user.IsAdmin ? "pill-blue" : "")">
-                        @(user.IsAdmin ? "Admin" : "User")
-                    </span>
-                    <span class="pill @(user.IsActive ? "" : "pill-blue")">
-                        @(user.IsActive ? "Attivo" : "Disattivato")
-                    </span>
-                    <span class="muted">@UserStore.CountDatabases(user.UserName)/@user.MaxDatabases database</span>
-                </div>
-
-                <div class="user-card-actions">
-                    <button class="btn btn-ghost" @onclick="@(() => ToggleActive(user))">
-                        @(user.IsActive ? "Disattiva" : "Attiva")
-                    </button>
-                    <button class="btn btn-ghost" @onclick="@(() => ToggleAdmin(user))">
-                        @(user.IsAdmin ? "Rimuovi admin" : "Rendi admin")
-                    </button>
-                    <button class="btn btn-danger" @onclick="@(() => RemoveUser(user))">Rimuovi</button>
-                </div>
-
-                <div class="field">
-                    <label>Nuova password</label>
-                    <div class="inline-form">
-                        <input type="password" @bind="_resetPasswords[user.UserName]" />
-                        <button class="btn btn-ghost" @onclick="@(() => ResetPassword(user))">Imposta</button>
-                    </div>
-                </div>
-
-                @if (!user.IsAdmin)
+        <table class="data-table users-table">
+            <thead>
+                <tr>
+                    <th>Utente</th>
+                    <th>Ruolo</th>
+                    <th>Stato</th>
+                    <th>Database</th>
+                    <th>Nuova password</th>
+                    <th>Azioni</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (ConsoleUser user in _users)
                 {
-                    <div class="field">
-                        <label>Database assegnati</label>
+                    <tr>
+                        <td>
+                            <div class="user-cell">
+                                <span class="avatar-small">@Initial(user.UserName)</span>
+                                <strong>@user.UserName</strong>
+                            </div>
+                        </td>
+                        <td>
+                            <span class="state-badge @(user.IsAdmin ? "badge-admin" : "badge-user")">
+                                @(user.IsAdmin ? "Admin" : "User")
+                            </span>
+                        </td>
+                        <td>
+                            <span class="state-badge @(user.IsActive ? "badge-active" : "badge-inactive")">
+                                @(user.IsActive ? "Attivo" : "Disattivato")
+                            </span>
+                        </td>
+                        <td>
+                            <div class="quota-cell">
+                                <span>@UserStore.CountDatabases(user.UserName)/@user.MaxDatabases</span>
+                                <div class="quota-track">
+                                    <div class="quota-fill" style="width: @(QuotaPercent(user))%"></div>
+                                </div>
+                            </div>
+                        </td>
+                        <td>
+                            <div class="inline-form compact">
+                                <input type="password" @bind="_resetPasswords[user.UserName]" />
+                                <button class="btn btn-ghost" @onclick="@(() => ResetPassword(user))">Imposta</button>
+                            </div>
+                        </td>
+                        <td>
+                            <div class="row-actions">
+                                <button class="btn btn-ghost" @onclick="@(() => ToggleActive(user))">
+                                    @(user.IsActive ? "Disattiva" : "Attiva")
+                                </button>
+                                <button class="btn btn-ghost" @onclick="@(() => ToggleAdmin(user))">
+                                    @(user.IsAdmin ? "Revoca admin" : "Rendi admin")
+                                </button>
+                                @if (CanRemove(user))
+                                {
+                                    <button class="btn btn-danger" @onclick="@(() => RemoveUser(user))">Rimuovi</button>
+                                }
+                            </div>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</section>
+
+<section class="panel">
+    <div class="panel-head">
+        <div>
+            <h2>Database assegnati</h2>
+            <small>Ogni utente può gestire solo i database selezionati</small>
+        </div>
+    </div>
+    <div class="panel-body">
+        @if (!_users.Any(user => !user.IsAdmin))
+        {
+            <div class="empty">Nessun utente non-amministratore.</div>
+        }
+        else
+        {
+            @foreach (ConsoleUser user in _users.Where(user => !user.IsAdmin))
+            {
+                <div class="assign-card">
+                    <div class="assign-head">
+                        <span class="avatar-small">@Initial(user.UserName)</span>
+                        <strong>@user.UserName</strong>
+                        <span class="muted">@UserStore.CountDatabases(user.UserName)/@user.MaxDatabases database</span>
+                    </div>
+                    @if (_databasePaths.Count == 0)
+                    {
+                        <div class="empty small">Nessun database disponibile.</div>
+                    }
+                    else
+                    {
                         <div class="db-assignments">
                             @foreach (string path in _databasePaths)
                             {
@@ -102,9 +160,9 @@
                                 </label>
                             }
                         </div>
-                    </div>
-                }
-            </div>
+                    }
+                </div>
+            }
         }
     </div>
 </section>
@@ -136,6 +194,17 @@
             _resetPasswords[user.UserName] = string.Empty;
         }
     }
+
+    private static string Initial(string name) =>
+        string.IsNullOrEmpty(name) ? "?" : char.ToUpperInvariant(name[0]).ToString();
+
+    private int QuotaPercent(ConsoleUser user) =>
+        user.MaxDatabases == 0
+            ? 0
+            : Math.Min(100, UserStore.CountDatabases(user.UserName) * 100 / user.MaxDatabases);
+
+    private bool CanRemove(ConsoleUser user) =>
+        !user.IsAdmin || _users.Count(other => other.IsAdmin && other.IsActive) > 1;
 
     private void Report(string message, bool ok = true)
     {
