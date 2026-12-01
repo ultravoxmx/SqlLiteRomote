@@ -29,6 +29,9 @@ l'unico processo che apre il file SQLite.
 I diagrammi sono in formato SVG vettoriale nella cartella `docs/` e sono renderizzati
 direttamente da GitHub.
 
+Per integrare RemoteSQLite in un progetto esistente con l'aiuto di un'AI, segui
+[`docs/AI-INTEGRATION-GUIDE.md`](docs/AI-INTEGRATION-GUIDE.md).
+
 **Percorso della tua applicazione: EF Core → RemoteSqlite → Server → ADO.NET → SQLite**
 
 ![Integrazione dell'applicazione](docs/application-integration.svg)
