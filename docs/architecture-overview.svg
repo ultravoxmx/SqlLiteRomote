@@ -85,7 +85,7 @@
     <text x="965" y="525" font-size="12" fill="#b45309">hot reload</text>
     <line x1="495" y1="485" x2="495" y2="400" stroke="#6366f1" stroke-width="3" marker-end="url(#arrow)"/>
     <line x1="495" y1="400" x2="1030" y2="330" stroke="#6366f1" stroke-width="3" stroke-dasharray="6 5" marker-end="url(#arrow)"/>
-    <text x="640" y="388" font-size="12" fill="#4338ca">HTTPS + SignalR (/hubs/stats)</text>
+    <text x="640" y="388" font-size="12" fill="#4338ca">HTTPS + statistiche in-process</text>
 
     <!-- Legend -->
     <rect x="40" y="660" width="1200" height="64" rx="12" fill="#ffffff" stroke="#e2e8f0"/>

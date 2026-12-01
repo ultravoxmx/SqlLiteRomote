@@ -187,8 +187,8 @@ Run these checks before declaring the work done:
   to the server and deletion is not supported.
 - EF Core's SQLite provider may cast the connection to `SqliteConnection` for user-defined
   functions and extensions. Disable those features.
-- SignalR uses `/hubs/stats` on the same HTTPS/Kestrel endpoint as the console. Do not add a
-  second port.
+- Console statistics are delivered in-process through `StatsNotifier`. Do not add a SignalR hub
+  or a second port: no anonymous statistics endpoint is exposed.
 - Results are materialized in the client before the reader is returned, so EF Core split queries
   can keep a parent reader open while running child queries. Do not restore a single-reader gate.
 - The Windows installer (WiX v3) is present but currently has a known issue registering the

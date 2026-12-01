@@ -58,8 +58,8 @@
 
     <!-- SignalR -->
     <rect x="660" y="110" width="260" height="90" rx="14" fill="#0f172a"/>
-    <text x="790" y="148" text-anchor="middle" font-size="15" font-weight="700" fill="#ffffff">Hub SignalR</text>
-    <text x="790" y="174" text-anchor="middle" font-size="12" fill="#cbd5e1">/hubs/stats · metodo Update</text>
+    <text x="790" y="148" text-anchor="middle" font-size="15" font-weight="700" fill="#ffffff">In-process updates</text>
+    <text x="790" y="174" text-anchor="middle" font-size="12" fill="#cbd5e1">StatsNotifier · evento Update</text>
 
     <rect x="660" y="250" width="260" height="90" rx="14" fill="#ecfdf5" stroke="#10b981" stroke-width="2"/>
     <text x="790" y="286" text-anchor="middle" font-size="14" font-weight="700" fill="#065f46">StatsBroadcaster</text>
@@ -84,6 +84,6 @@
     <line x1="580" y1="565" x2="980" y2="460" stroke="#f59e0b" stroke-width="3" stroke-dasharray="6 5" marker-end="url(#arrow)"/>
     <text x="670" y="530" font-size="11" fill="#b45309">ParallelSelect · IsRunning</text>
 
-    <text x="40" y="630" font-size="12" fill="#64748b">Le pagine leggono direttamente i servizi in-process; solo gli aggiornamenti delle statistiche passano da SignalR.</text>
+    <text x="40" y="630" font-size="12" fill="#64748b">Le pagine leggono i servizi in-process; anche gli aggiornamenti delle statistiche restano in-process, senza endpoint HTTP.</text>
   </g>
 </svg>

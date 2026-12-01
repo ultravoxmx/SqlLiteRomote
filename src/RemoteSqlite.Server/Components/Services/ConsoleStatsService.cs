@@ -1,31 +1,29 @@
 using Microsoft.AspNetCore.Components;
-using Microsoft.AspNetCore.SignalR.Client;
 
 namespace RemoteSqlite.Server.Components.Services;
 
 /// <summary>
-/// One SignalR connection per Blazor circuit, shared by all console pages. It keeps the last
-/// snapshot of the databases and notifies the pages when it changes.
+/// Keeps the last snapshot of the databases and notifies the pages when it changes. Updates are
+/// delivered in-process by <see cref="StatsNotifier"/>: no HTTP endpoint is exposed for them.
 /// </summary>
 public sealed class ConsoleStatsService : IAsyncDisposable
 {
     private readonly ISettingsStore _settings;
     private readonly WriteQueueRegistry _queues;
     private readonly DatabaseCatalog _catalog;
-    private readonly NavigationManager _navigation;
-    private HubConnection? _connection;
+    private readonly StatsNotifier _notifier;
     private bool _started;
 
     public ConsoleStatsService(
         ISettingsStore settings,
         WriteQueueRegistry queues,
         DatabaseCatalog catalog,
-        NavigationManager navigation)
+        StatsNotifier notifier)
     {
         _settings = settings;
         _queues = queues;
         _catalog = catalog;
-        _navigation = navigation;
+        _notifier = notifier;
     }
 
     public DatabaseStatus[] Statuses { get; private set; } = Array.Empty<DatabaseStatus>();
@@ -34,33 +32,23 @@ public sealed class ConsoleStatsService : IAsyncDisposable
 
     public event Action? Updated;
 
-    public async Task StartAsync()
+    public Task StartAsync()
     {
         Refresh(notify: false);
         if (_started)
         {
-            return;
+            return Task.CompletedTask;
         }
 
         _started = true;
-        _connection = new HubConnectionBuilder()
-            .WithUrl(_navigation.ToAbsoluteUri("/hubs/stats"))
-            .Build();
-        _connection.On<DatabaseStatus[]>("Update", statuses =>
-        {
-            Statuses = statuses;
-            Updated?.Invoke();
-        });
+        _notifier.Updated += OnStatsUpdated;
+        return Task.CompletedTask;
+    }
 
-        try
-        {
-            await _connection.StartAsync();
-        }
-        catch (Exception exception)
-        {
-            ConnectionError = exception.Message;
-            Updated?.Invoke();
-        }
+    private void OnStatsUpdated(DatabaseStatus[] statuses)
+    {
+        Statuses = statuses;
+        Updated?.Invoke();
     }
 
     public void Refresh(bool notify = true)
@@ -88,12 +76,10 @@ public sealed class ConsoleStatsService : IAsyncDisposable
         }
     }
 
-    public async ValueTask DisposeAsync()
+    public ValueTask DisposeAsync()
     {
-        if (_connection is not null)
-        {
-            await _connection.DisposeAsync();
-        }
+        _notifier.Updated -= OnStatsUpdated;
+        return ValueTask.CompletedTask;
     }
 }
 

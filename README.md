@@ -48,7 +48,7 @@ Per integrare RemoteSQLite in un progetto esistente con l'aiuto di un'AI, segui
 
 ![DatabaseManager](docs/database-manager.svg)
 
-**Console di amministrazione, SignalR e impostazioni a caldo**
+**Console di amministrazione e impostazioni a caldo**
 
 ![Console di amministrazione](docs/admin-console.svg)
 
@@ -71,7 +71,7 @@ Per integrare RemoteSQLite in un progetto esistente con l'aiuto di un'AI, segui
   quindi un id ripetuto non riesegue la scrittura;
 - chiusura della sessione e rollback automatico se il canale cade o la transazione scade;
 - console di amministrazione Blazor Server su Kestrel, HTTPS, login a cookie con password hashate;
-- statistiche per database aggiornate in tempo reale via SignalR;
+- statistiche per database aggiornate in tempo reale in-process, senza endpoint HTTP dedicato;
 - database SQLite di sistema per impostazioni runtime e proprietà dei database, rilette a caldo;
 - token di autenticazione semplice (opzionale, lato server);
 - server eseguibile da console, come servizio Windows (`UseWindowsService`) e come tool NuGet.
@@ -333,9 +333,10 @@ DNS names or IPs (Profile B), extend the `setup` custom action in `Product.wxs` 
   del traffico per database e stato delle code), **Database** (elenco con stato, dimensione,
   traffico, contatori, spunta SELECT parallele e pulsanti Avvia/Ferma) e **Impostazioni**
   (parametri runtime applicati a caldo e informazioni di servizio).
-- L'endpoint SignalR `/hubs/stats` è anonimo perché un componente Blazor Server non può
-  inoltrare il cookie del browser alla propria connessione SignalR. Per questo la console
-  va esposta solo su localhost o su una rete interna (default `127.0.0.1`).
+- Le statistiche vengono consegnate alla dashboard tramite un evento in-process (`StatsNotifier`):
+  non esiste più alcun endpoint HTTP/SignalR dedicato, quindi non c'è un canale anonimo da
+  proteggere. La console resta protetta dalla sola autenticazione a cookie.
+  Per ora la si esponga solo su localhost o su una rete interna (default `127.0.0.1`).
 
 Il server ascolta sia su TCP sia sulla named pipe `\\.\pipe\remotesqlite` (configurabile).
 Per usare la pipe dal client:

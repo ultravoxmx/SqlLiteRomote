@@ -47,6 +47,7 @@ builder.Services.AddSingleton(sp => new WriteQueueRegistry(
     TimeSpan.FromSeconds(options.ManagerIdleTimeoutSeconds),
     sp.GetRequiredService<ISettingsStore>()));
 builder.Services.AddSingleton<DatabaseCatalog>();
+builder.Services.AddSingleton<StatsNotifier>();
 builder.Services.AddScoped<RemoteSqlite.Server.Components.Services.ConsoleStatsService>();
 builder.Services.AddSingleton<RemoteSqliteListener>();
 builder.Services.AddHostedService<SettingsCoordinator>();
@@ -147,7 +148,6 @@ app.UseAuthentication();
 app.UseAuthorization();
 
 app.MapRazorComponents<RemoteSqlite.Server.Components.App>().AddInteractiveServerRenderMode();
-app.MapHub<StatsHub>("/hubs/stats");
 
 app.MapPost("/account/login", async (
     HttpContext context,

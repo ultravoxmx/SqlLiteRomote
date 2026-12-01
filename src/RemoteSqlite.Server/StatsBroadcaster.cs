@@ -1,4 +1,3 @@
-using Microsoft.AspNetCore.SignalR;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 
@@ -9,20 +8,20 @@ public sealed class StatsBroadcaster : BackgroundService
 {
     private static readonly TimeSpan Interval = TimeSpan.FromSeconds(1);
 
-    private readonly IHubContext<StatsHub> _hub;
+    private readonly StatsNotifier _notifier;
     private readonly DatabaseCatalog _catalog;
     private readonly ISettingsStore _settings;
     private readonly WriteQueueRegistry _queues;
     private readonly ILogger<StatsBroadcaster> _logger;
 
     public StatsBroadcaster(
-        IHubContext<StatsHub> hub,
+        StatsNotifier notifier,
         DatabaseCatalog catalog,
         ISettingsStore settings,
         WriteQueueRegistry queues,
         ILogger<StatsBroadcaster> logger)
     {
-        _hub = hub;
+        _notifier = notifier;
         _catalog = catalog;
         _settings = settings;
         _queues = queues;
@@ -38,7 +37,7 @@ public sealed class StatsBroadcaster : BackgroundService
             while (await timer.WaitForNextTickAsync(stoppingToken).ConfigureAwait(false))
             {
                 DatabaseStatus[] statuses = BuildStatuses();
-                await _hub.Clients.All.SendAsync("Update", statuses, stoppingToken).ConfigureAwait(false);
+                _notifier.Publish(statuses);
             }
         }
         catch (OperationCanceledException)
