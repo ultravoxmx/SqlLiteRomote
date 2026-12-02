@@ -14,6 +14,8 @@ public interface ISettingsStore
 
     DatabaseSetting? GetDatabase(string path);
 
+    DatabaseSetting? GetDatabaseById(string id);
+
     DatabaseSetting GetOrCreateDatabase(string path, string? displayName = null);
 
     void UpdateDatabase(string path, Action<DatabaseSetting> update);

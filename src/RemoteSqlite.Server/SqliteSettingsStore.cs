@@ -79,7 +79,7 @@ public sealed class SqliteSettingsStore : ISettingsStore, IAdminUserStore, IDisp
         {
             using SqliteCommand command = _connection.CreateCommand();
             command.CommandText =
-                "SELECT path, display_name, parallel_select, is_running FROM databases ORDER BY path;";
+                "SELECT id, path, display_name, parallel_select, is_running FROM databases ORDER BY path;";
 
             using SqliteDataReader reader = command.ExecuteReader();
             var result = new List<DatabaseSetting>();
@@ -101,6 +101,26 @@ public sealed class SqliteSettingsStore : ISettingsStore, IAdminUserStore, IDisp
         }
     }
 
+    public DatabaseSetting? GetDatabaseById(string id)
+    {
+        if (string.IsNullOrWhiteSpace(id))
+        {
+            return null;
+        }
+
+        lock (_gate)
+        {
+            using SqliteCommand command = _connection.CreateCommand();
+            command.CommandText = @"
+SELECT id, path, display_name, parallel_select, is_running
+FROM databases WHERE id = $id;";
+            command.Parameters.AddWithValue("$id", id);
+
+            using SqliteDataReader reader = command.ExecuteReader();
+            return reader.Read() ? ReadSetting(reader) : null;
+        }
+    }
+
     public DatabaseSetting GetOrCreateDatabase(string path, string? displayName = null)
     {
         string key = Normalize(path);
@@ -114,6 +134,7 @@ public sealed class SqliteSettingsStore : ISettingsStore, IAdminUserStore, IDisp
 
             var created = new DatabaseSetting
             {
+                Id = Guid.NewGuid().ToString("N"),
                 Path = key,
                 DisplayName = displayName ?? Path.GetFileName(key)
             };
@@ -131,7 +152,12 @@ public sealed class SqliteSettingsStore : ISettingsStore, IAdminUserStore, IDisp
         lock (_gate)
         {
             DatabaseSetting current = Find(key)
-                ?? new DatabaseSetting { Path = key, DisplayName = Path.GetFileName(key) };
+                ?? new DatabaseSetting
+                {
+                    Id = Guid.NewGuid().ToString("N"),
+                    Path = key,
+                    DisplayName = Path.GetFileName(key)
+                };
             changed = current.Clone();
             update(changed);
             changed.Path = key;
@@ -529,6 +555,7 @@ CREATE TABLE IF NOT EXISTS settings (
     value TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS databases (
+    id TEXT NOT NULL DEFAULT '',
     path TEXT PRIMARY KEY COLLATE NOCASE,
     display_name TEXT NOT NULL DEFAULT '',
     parallel_select INTEGER NOT NULL DEFAULT 1,
@@ -557,9 +584,36 @@ CREATE TABLE IF NOT EXISTS database_tokens (
 );";
         command.ExecuteNonQuery();
 
+        EnsureColumn("databases", "id", "TEXT NOT NULL DEFAULT ''");
+        BackfillDatabaseIds();
+
         EnsureColumn("admin_users", "is_admin", "INTEGER NOT NULL DEFAULT 0");
         EnsureColumn("admin_users", "is_active", "INTEGER NOT NULL DEFAULT 1");
         EnsureColumn("admin_users", "max_databases", "INTEGER NOT NULL DEFAULT 3");
+    }
+
+    private void BackfillDatabaseIds()
+    {
+        using SqliteCommand command = _connection.CreateCommand();
+        command.CommandText = "SELECT path FROM databases WHERE id IS NULL OR id = '';";
+
+        var paths = new List<string>();
+        using (SqliteDataReader reader = command.ExecuteReader())
+        {
+            while (reader.Read())
+            {
+                paths.Add(reader.GetString(0));
+            }
+        }
+
+        foreach (string path in paths)
+        {
+            using SqliteCommand update = _connection.CreateCommand();
+            update.CommandText = "UPDATE databases SET id = $id WHERE path = $path;";
+            update.Parameters.AddWithValue("$id", Guid.NewGuid().ToString("N"));
+            update.Parameters.AddWithValue("$path", path);
+            update.ExecuteNonQuery();
+        }
     }
 
     private void EnsureColumn(string table, string column, string definition)
@@ -630,8 +684,9 @@ ON CONFLICT(key) DO UPDATE SET value = excluded.value;";
     private DatabaseSetting? Find(string key)
     {
         using SqliteCommand command = _connection.CreateCommand();
-        command.CommandText =
-            "SELECT path, display_name, parallel_select, is_running FROM databases WHERE path = $path;";
+        command.CommandText = @"
+SELECT id, path, display_name, parallel_select, is_running
+FROM databases WHERE path = $path;";
         command.Parameters.AddWithValue("$path", key);
 
         using SqliteDataReader reader = command.ExecuteReader();
@@ -642,12 +697,15 @@ ON CONFLICT(key) DO UPDATE SET value = excluded.value;";
     {
         using SqliteCommand command = _connection.CreateCommand();
         command.CommandText = @"
-INSERT INTO databases (path, display_name, parallel_select, is_running)
-VALUES ($path, $name, $parallel, $running)
+INSERT INTO databases (id, path, display_name, parallel_select, is_running)
+VALUES ($id, $path, $name, $parallel, $running)
 ON CONFLICT(path) DO UPDATE SET
     display_name = excluded.display_name,
     parallel_select = excluded.parallel_select,
     is_running = excluded.is_running;";
+        command.Parameters.AddWithValue("$id", string.IsNullOrWhiteSpace(setting.Id)
+            ? Guid.NewGuid().ToString("N")
+            : setting.Id);
         command.Parameters.AddWithValue("$path", setting.Path);
         command.Parameters.AddWithValue("$name", setting.DisplayName);
         command.Parameters.AddWithValue("$parallel", setting.ParallelSelect ? 1 : 0);
@@ -657,10 +715,11 @@ ON CONFLICT(path) DO UPDATE SET
 
     private static DatabaseSetting ReadSetting(SqliteDataReader reader) => new()
     {
-        Path = reader.GetString(0),
-        DisplayName = reader.GetString(1),
-        ParallelSelect = reader.GetInt32(2) != 0,
-        IsRunning = reader.GetInt32(3) != 0
+        Id = reader.GetString(0),
+        Path = reader.GetString(1),
+        DisplayName = reader.GetString(2),
+        ParallelSelect = reader.GetInt32(3) != 0,
+        IsRunning = reader.GetInt32(4) != 0
     };
 
     private static void ReadInt(

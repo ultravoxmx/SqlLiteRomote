@@ -2,6 +2,7 @@
 @attribute [Authorize(Roles = "Admin")]
 @rendermode InteractiveServer
 @inject IAdminUserStore UserStore
+@inject ISettingsStore Settings
 @inject NavigationManager Navigation
 
 <div class="page-head">
@@ -55,7 +56,6 @@ else
                             <span class="avatar-small">DB</span>
                             <span>
                                 <strong>@Path.GetFileName(path)</strong>
-                                <small title="@path">@path</small>
                             </span>
                             <span class="chevron">›</span>
                         </a>
@@ -84,6 +84,6 @@ else
             : UserStore.GetDatabasePaths(Username);
     }
 
-    private static string DetailsUrl(string path) =>
-        $"/databases/details?path={Uri.EscapeDataString(path)}";
+    private string DetailsUrl(string path) =>
+        $"/databases/details/{Settings.GetOrCreateDatabase(path).Id}";
 }

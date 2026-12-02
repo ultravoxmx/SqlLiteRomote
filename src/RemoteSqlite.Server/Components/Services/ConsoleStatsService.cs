@@ -77,17 +77,18 @@ public sealed class ConsoleStatsService : IAsyncDisposable
 
         Statuses = paths.Select(path =>
         {
-            DatabaseSetting? setting = _settings.GetDatabase(path);
+            DatabaseSetting setting = _settings.GetOrCreateDatabase(path);
             long fileSize = AdminFormat.FileSize(path);
             DatabaseStatsSnapshot stats = _queues.TryGet(path, out DatabaseManager? manager)
                 ? manager.GetStats()
                 : new DatabaseStatsSnapshot(0, 0, 0, 0, 0, 0, 0, 0, 0, true, true, fileSize);
 
             return new DatabaseStatus(
+                setting.Id,
                 path,
-                setting?.DisplayName ?? Path.GetFileName(path),
-                setting?.IsRunning ?? true,
-                setting?.ParallelSelect ?? true,
+                setting.DisplayName,
+                setting.IsRunning,
+                setting.ParallelSelect,
                 fileSize,
                 stats);
         }).ToArray();

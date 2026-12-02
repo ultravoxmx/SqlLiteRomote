@@ -1,11 +1,10 @@
-@page "/databases/details"
+@page "/databases/details/{Id}"
 @attribute [Authorize]
 @rendermode InteractiveServer
 @implements IDisposable
 @inject ConsoleStatsService Stats
 @inject ISettingsStore Settings
 @inject IAdminUserStore UserStore
-@inject NavigationManager Navigation
 @inject AuthenticationStateProvider Authentication
 @inject IJSRuntime JS
 
@@ -27,7 +26,6 @@ else
         <div class="panel-head">
             <div>
                 <h2>@_status.DisplayName</h2>
-                <small title="@_status.Path">@_status.Path</small>
             </div>
             <span class="state-badge @(_status.IsRunning ? "badge-active" : "badge-inactive")">
                 @(_status.IsRunning ? "Attivo" : "Fermato")
@@ -141,6 +139,9 @@ else
 }
 
 @code {
+    [Parameter]
+    public string? Id { get; set; }
+
     private string? _path;
     private DatabaseStatus? _status;
     private bool _isAdmin;
@@ -153,7 +154,7 @@ else
 
     protected override async Task OnInitializedAsync()
     {
-        _path = ReadPath(Navigation.Uri);
+        _path = Settings.GetDatabaseById(Id ?? string.Empty)?.Path;
 
         AuthenticationState state = await Authentication.GetAuthenticationStateAsync();
         _isAdmin = state.User.IsInRole("Admin");
@@ -243,24 +244,6 @@ else
         DatabaseTokenPermission.ReadWrite => "Lettura e scrittura",
         _ => "Schema e migrazioni"
     };
-
-    private static string? ReadPath(string uri)
-    {
-        int index = uri.IndexOf("?path=", StringComparison.OrdinalIgnoreCase);
-        if (index < 0)
-        {
-            return null;
-        }
-
-        string value = uri[(index + 6)..];
-        int end = value.IndexOf('&');
-        if (end >= 0)
-        {
-            value = value[..end];
-        }
-
-        return string.IsNullOrWhiteSpace(value) ? null : Uri.UnescapeDataString(value);
-    }
 
     public void Dispose() => Stats.Updated -= OnUpdated;
 }

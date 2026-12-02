@@ -65,8 +65,7 @@
                     {
                         <tr class="@(item.IsRunning ? string.Empty : "row-stopped")">
                             <td>
-                                <a class="db-name db-link" href="@DetailsUrl(item.Path)">@item.DisplayName</a>
-                                <div class="db-path" title="@item.Path">@item.Path</div>
+                                <a class="db-name db-link" href="@DetailsUrl(item.Id)">@item.DisplayName</a>
                             </td>
                             <td>
                                 <span class="state @(item.IsRunning ? "state-on" : "state-off")">
@@ -181,8 +180,7 @@
 
     private void OnUpdated() => _ = InvokeAsync(StateHasChanged);
 
-    private static string DetailsUrl(string path) =>
-        $"/databases/details?path={Uri.EscapeDataString(path)}";
+    private static string DetailsUrl(string id) => $"/databases/details/{id}";
 
     public void Dispose() => Stats.Updated -= OnUpdated;
 }

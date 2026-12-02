@@ -56,7 +56,7 @@ public sealed class StatsBroadcaster : BackgroundService
 
         foreach (string path in _catalog.ListPaths())
         {
-            DatabaseSetting? setting = _settings.GetDatabase(path);
+            DatabaseSetting setting = _settings.GetOrCreateDatabase(path);
             long fileSize = 0;
             try
             {
@@ -75,10 +75,11 @@ public sealed class StatsBroadcaster : BackgroundService
                 : new DatabaseStatsSnapshot(0, 0, 0, 0, 0, 0, 0, 0, 0, true, true, fileSize);
 
             statuses.Add(new DatabaseStatus(
+                setting.Id,
                 path,
-                setting?.DisplayName ?? Path.GetFileName(path),
-                setting?.IsRunning ?? true,
-                setting?.ParallelSelect ?? true,
+                setting.DisplayName,
+                setting.IsRunning,
+                setting.ParallelSelect,
                 fileSize,
                 stats));
         }

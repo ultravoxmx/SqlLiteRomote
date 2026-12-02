@@ -1,6 +1,7 @@
 namespace RemoteSqlite.Server;
 
 public sealed record DatabaseStatus(
+    string Id,
     string Path,
     string DisplayName,
     bool IsRunning,
