@@ -2,7 +2,6 @@
 @attribute [Authorize(Roles = "Admin")]
 @rendermode InteractiveServer
 @inject IAdminUserStore UserStore
-@inject DatabaseCatalog Catalog
 
 <div class="page-head">
     <div>
@@ -141,55 +140,8 @@
     </div>
 </section>
 
-<section class="panel">
-    <div class="panel-head">
-        <div>
-            <h2>Database assegnati</h2>
-            <small>Ogni utente può gestire solo i database selezionati</small>
-        </div>
-    </div>
-    <div class="panel-body">
-        @if (!_users.Any(user => !user.IsAdmin))
-        {
-            <div class="empty">Nessun utente non-amministratore.</div>
-        }
-        else
-        {
-            @foreach (ConsoleUser user in _users.Where(user => !user.IsAdmin))
-            {
-                <div class="assign-card">
-                    <div class="assign-head">
-                        <span class="avatar-small">@Initial(user.UserName)</span>
-                        <strong>@user.UserName</strong>
-                        <span class="muted">@UserStore.CountDatabases(user.UserName)/@user.MaxDatabases database</span>
-                    </div>
-                    @if (_databasePaths.Count == 0)
-                    {
-                        <div class="empty small">Nessun database disponibile.</div>
-                    }
-                    else
-                    {
-                        <div class="db-assignments">
-                            @foreach (string path in _databasePaths)
-                            {
-                                <label class="check-row">
-                                    <input type="checkbox"
-                                           checked="@_assignments[user.UserName].Contains(path)"
-                                           @onchange="@(args => ToggleAssignment(user, path, bool.Parse(args.Value?.ToString() ?? "false")))" />
-                                    <span title="@path">@Path.GetFileName(path)</span>
-                                </label>
-                            }
-                        </div>
-                    }
-                </div>
-            }
-        }
-    </div>
-</section>
-
 @code {
     private IReadOnlyList<ConsoleUser> _users = Array.Empty<ConsoleUser>();
-    private IReadOnlyList<string> _databasePaths = Array.Empty<string>();
     private readonly Dictionary<string, HashSet<string>> _assignments = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, string> _resetPasswords = new(StringComparer.OrdinalIgnoreCase);
 
@@ -205,7 +157,6 @@
     private void Reload()
     {
         _users = UserStore.ListUsers();
-        _databasePaths = Catalog.ListPaths();
         _assignments.Clear();
         foreach (ConsoleUser user in _users)
         {
@@ -284,26 +235,4 @@
         Report($"Password updated for '{user.UserName}'.");
     }
 
-    private void ToggleAssignment(ConsoleUser user, string path, bool enabled)
-    {
-        try
-        {
-            if (enabled)
-            {
-                UserStore.AssignDatabase(user.UserName, path);
-            }
-            else
-            {
-                UserStore.UnassignDatabase(user.UserName, path);
-            }
-
-            Report($"Database assignment updated for '{user.UserName}'.");
-        }
-        catch (Exception exception)
-        {
-            Report(exception.Message, false);
-        }
-
-        Reload();
-    }
 }

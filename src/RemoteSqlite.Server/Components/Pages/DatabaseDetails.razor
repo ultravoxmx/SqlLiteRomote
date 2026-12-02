@@ -138,38 +138,12 @@ else
         </section>
     }
 
-    @if (_isAdmin)
-    {
-        <section class="panel">
-            <div class="panel-head">
-                <div>
-                    <h2>Utenti con accesso</h2>
-                    <small>Seleziona chi può gestire questo database</small>
-                </div>
-            </div>
-            <div class="panel-body">
-                @foreach (ConsoleUser user in _users)
-                {
-                    <label class="check-row user-assignment">
-                        <input type="checkbox"
-                               checked="@_assignedUsers.Contains(user.UserName)"
-                               @onchange="@(args => ToggleUser(user.UserName, bool.Parse(args.Value?.ToString() ?? "false")))" />
-                        <span class="avatar-small">@Initial(user.UserName)</span>
-                        <strong>@user.UserName</strong>
-                        <span class="muted">@(user.IsAdmin ? "Admin" : $"{UserStore.CountDatabases(user.UserName)}/{user.MaxDatabases} database")</span>
-                    </label>
-                }
-            </div>
-        </section>
-    }
 }
 
 @code {
     private string? _path;
     private DatabaseStatus? _status;
     private bool _isAdmin;
-    private IReadOnlyList<ConsoleUser> _users = Array.Empty<ConsoleUser>();
-    private readonly HashSet<string> _assignedUsers = new(StringComparer.OrdinalIgnoreCase);
     private bool _canManageTokens;
     private IReadOnlyList<DatabaseTokenInfo> _tokens = Array.Empty<DatabaseTokenInfo>();
     private string _newTokenName = string.Empty;
@@ -194,17 +168,6 @@ else
         Load();
         LoadTokens();
 
-        if (_isAdmin)
-        {
-            _users = UserStore.ListUsers();
-            foreach (ConsoleUser user in _users)
-            {
-                if (UserStore.GetDatabasePaths(user.UserName).Contains(_path ?? string.Empty, StringComparer.OrdinalIgnoreCase))
-                {
-                    _assignedUsers.Add(user.UserName);
-                }
-            }
-        }
     }
 
     private void Load() => _status = _path is null ? null : Stats.Find(_path);
@@ -229,28 +192,6 @@ else
         Settings.UpdateDatabase(_status.Path, setting => setting.IsRunning = !setting.IsRunning);
         Stats.Refresh();
         Load();
-    }
-
-    private void ToggleUser(string username, bool enabled)
-    {
-        if (_path is null) return;
-        try
-        {
-            if (enabled)
-            {
-                UserStore.AssignDatabase(username, _path);
-                _assignedUsers.Add(username);
-            }
-            else
-            {
-                UserStore.UnassignDatabase(username, _path);
-                _assignedUsers.Remove(username);
-            }
-        }
-        catch (Exception exception)
-        {
-            Console.Error.WriteLine(exception.Message);
-        }
     }
 
     private void LoadTokens()
@@ -320,9 +261,6 @@ else
 
         return string.IsNullOrWhiteSpace(value) ? null : Uri.UnescapeDataString(value);
     }
-
-    private static string Initial(string name) =>
-        string.IsNullOrEmpty(name) ? "?" : char.ToUpperInvariant(name[0]).ToString();
 
     public void Dispose() => Stats.Updated -= OnUpdated;
 }

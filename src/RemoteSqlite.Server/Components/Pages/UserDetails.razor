@@ -2,7 +2,6 @@
 @attribute [Authorize(Roles = "Admin")]
 @rendermode InteractiveServer
 @inject IAdminUserStore UserStore
-@inject DatabaseCatalog Catalog
 @inject NavigationManager Navigation
 
 <div class="page-head">
@@ -66,25 +65,6 @@ else
         </div>
     </section>
 
-    <section class="panel">
-        <div class="panel-head">
-            <div>
-                <h2>Database disponibili</h2>
-                <small>Assegna o rimuovi database per questo utente</small>
-            </div>
-        </div>
-        <div class="panel-body">
-            @foreach (string path in Catalog.ListPaths())
-            {
-                <label class="check-row user-assignment">
-                    <input type="checkbox"
-                           checked="@_assigned.Contains(path)"
-                           @onchange="@(args => Toggle(path, bool.Parse(args.Value?.ToString() ?? "false")))" />
-                    <span title="@path">@Path.GetFileName(path)</span>
-                </label>
-            }
-        </div>
-    </section>
 }
 
 @code {
@@ -93,7 +73,6 @@ else
 
     private ConsoleUser? _user;
     private IReadOnlyList<string> _paths = Array.Empty<string>();
-    private readonly HashSet<string> _assigned = new(StringComparer.OrdinalIgnoreCase);
 
     protected override void OnInitialized() => Load();
 
@@ -103,36 +82,6 @@ else
         _paths = Username is null
             ? Array.Empty<string>()
             : UserStore.GetDatabasePaths(Username);
-
-        _assigned.Clear();
-        foreach (string path in _paths)
-        {
-            _assigned.Add(path);
-        }
-    }
-
-    private void Toggle(string path, bool enabled)
-    {
-        if (Username is null) return;
-        try
-        {
-            if (enabled)
-            {
-                UserStore.AssignDatabase(Username, path);
-                _assigned.Add(path);
-            }
-            else
-            {
-                UserStore.UnassignDatabase(Username, path);
-                _assigned.Remove(path);
-            }
-        }
-        catch (Exception exception)
-        {
-            Console.Error.WriteLine(exception.Message);
-        }
-
-        Load();
     }
 
     private static string DetailsUrl(string path) =>

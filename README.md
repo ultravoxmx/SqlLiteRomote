@@ -347,9 +347,12 @@ settings or other users' data. Every user can own at most three databases by def
 is stored per user and can be changed by the administrator.
 
 The administrator creates users from the **Users** page (username, password, quota, optional
-admin role), resets their passwords, activates/deactivates them, and assigns or unassigns
-database files. Passwords are stored only as PBKDF2 hashes. Self-service registration is not
-implemented yet.
+admin role), resets their passwords and activates/deactivates them. Passwords are stored only as
+PBKDF2 hashes. Self-service registration is not implemented yet.
+
+Database ownership is read-only in the console: the **Users** table shows the assigned databases,
+and the user detail page lists them with links to their details. Databases become owned by a user
+when that user creates them; there is no UI to reassign an existing database.
 
 Database files created by a user are generated inside the configured `DatabaseDirectory` with a
 safe name based on the username; arbitrary file paths are never accepted from the console.
