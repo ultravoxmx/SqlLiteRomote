@@ -14,13 +14,18 @@ SQLite itself. Three transports are supported and selected only by the connectio
 
 | Transport | Connection string | Where the file is opened |
 | --- | --- | --- |
-| `Tcp` | `Transport=tcp;Server=host;Port=5555;Database=app.db` | On the RemoteSQLite server |
-| `Pipe` | `Transport=pipe;Server=.;PipeName=remotesqlite;Database=app.db` | On the RemoteSQLite server |
+| `Tcp` | `Transport=tcp;Server=host;Port=5555;Token=rs_xxx...` | On the RemoteSQLite server |
+| `Pipe` | `Transport=pipe;Server=.;PipeName=remotesqlite;Token=rs_xxx...` | On the RemoteSQLite server |
 | `Local` | `Data Source=app.db` or `Transport=Local;Data Source=app.db` | Directly in the client process |
 
 A plain SQLite connection string (only a file path) defaults to `Local`. A string containing
 remote keywords (`Server`, `Port`, `PipeName`, `Token`, `User`, `ConnectTimeout`) and no explicit
 `Transport` defaults to `Tcp`.
+
+With a per-database token, `Database` is optional: the token identifies both the database and the
+permission. If `Database` is present it must match the token's database. With the global master
+token, or without any token, `Database` is required. Since `Token` is a remote keyword,
+`Transport=tcp` can be omitted in TCP strings that contain it.
 
 ## 1. Decide what the target project needs
 
@@ -106,11 +111,33 @@ not need to write it in the `DbContext`: put this in the connection string inste
 
 ```
 Data Source=app.db;QuerySplitting=Split
-Transport=tcp;Server=miohost;Port=5555;Database=app.db;QuerySplitting=Split
+Transport=tcp;Server=127.0.0.1;Port=5555;Token=rs_xxx...;QuerySplitting=Split
 ```
 
 Values: `Auto` (default), `Single`, `Split`. The key is not forwarded to SQLite or to the server.
 `.AsSplitQuery()` still works for a single query.
+
+### Connection string rules to follow
+
+| Key | Rule |
+| --- | --- |
+| `Transport` | `tcp`, `pipe` or `local`. Omitted with `Token` → `tcp`; omitted with only a file path → `local`. |
+| `Database` | Required for local mode and for the global master token. Optional with a per-database token; if present it must match the token's database. |
+| `Token` | `rs_...` per-database token, or the configured global master token. Never log it. |
+| `Server` / `Port` | TCP host and port (default `5555`). |
+| `PipeName` | Named pipe name (default `remotesqlite`, Windows only). |
+| `ConnectTimeout` | Client connect timeout in seconds (default `5`). |
+| `QuerySplitting` | `Auto`, `Single` or `Split`; client-side only. |
+
+Valid examples:
+
+```
+Data Source=app.db
+Transport=Local;Data Source=C:\data\app.db;QuerySplitting=Split
+Transport=tcp;Server=127.0.0.1;Port=5555;Token=rs_xxx...
+Server=127.0.0.1;Token=rs_xxx...
+Transport=pipe;Server=.;PipeName=remotesqlite;Token=rs_xxx...
+```
 
 ## 5. Run the server when using TCP or named pipe
 
@@ -174,8 +201,9 @@ Run these checks before declaring the work done:
 
 1. `dotnet build` and `dotnet test` on the solution pass.
 2. Open a connection in `Local` mode and create/read a row.
-3. Start the server, repeat the same code with a `Tcp` connection string.
-4. Repeat with `Transport=pipe` on Windows.
+3. Start the server, create a token for that database in the console detail page, then repeat
+   the same code with a `Tcp` connection string containing `Token=<value>` and no `Database`.
+4. Repeat with `Transport=pipe` on Windows using the same token.
 5. With EF Core: `EnsureCreatedAsync()`, `SaveChangesAsync()`, a LINQ query with `Where`,
    `OrderBy` and `Include`, and `MigrateAsync()` if migrations are used.
 6. Add two collection `Include`s and `QuerySplitting=Split`; confirm no "active data reader"
@@ -210,7 +238,7 @@ Run these checks before declaring the work done:
 using Microsoft.EntityFrameworkCore;
 using RemoteSqlite.EntityFrameworkCore;
 
-var cs = "Transport=tcp;Server=127.0.0.1;Port=5555;Database=app.db;QuerySplitting=Split";
+var cs = "Transport=tcp;Server=127.0.0.1;Port=5555;Token=rs_xxx...;QuerySplitting=Split";
 
 await using var db = new AppContext(cs);
 await db.Database.EnsureCreatedAsync();
