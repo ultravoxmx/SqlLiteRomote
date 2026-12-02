@@ -88,6 +88,7 @@ else
                         <option value="ReadWrite">Lettura e scrittura</option>
                         <option value="Schema">Schema e migrazioni</option>
                     </select>
+                    <input type="datetime-local" title="Scadenza opzionale" @bind="_newExpiry" />
                     <button class="btn btn-primary" @onclick="CreateToken">Crea token</button>
                 </div>
 
@@ -111,7 +112,7 @@ else
                 {
                     <table class="mini-table">
                         <thead>
-                            <tr><th>Nome</th><th>Permesso</th><th>Creato</th><th>Stato</th><th></th></tr>
+                            <tr><th>Nome</th><th>Permesso</th><th>Creato</th><th>Scadenza</th><th>Stato</th><th></th></tr>
                         </thead>
                         <tbody>
                             @foreach (DatabaseTokenInfo token in _tokens)
@@ -120,6 +121,7 @@ else
                                     <td>@token.Name</td>
                                     <td>@PermissionName(token.Permission)</td>
                                     <td>@token.CreatedAtUtc.ToLocalTime().ToString("g")</td>
+                                    <td>@(token.ExpiresAtUtc?.ToLocalTime().ToString("g") ?? "—")</td>
                                     <td>@(token.RevokedAtUtc is null ? "Attivo" : "Revocato")</td>
                                     <td>
                                         @if (token.RevokedAtUtc is null)
@@ -149,6 +151,7 @@ else
     private IReadOnlyList<DatabaseTokenInfo> _tokens = Array.Empty<DatabaseTokenInfo>();
     private string _newTokenName = string.Empty;
     private DatabaseTokenPermission _newTokenPermission = DatabaseTokenPermission.ReadOnly;
+    private DateTime? _newExpiry;
     private string? _newToken;
     private string? _tokenError;
 
@@ -211,8 +214,12 @@ else
 
         try
         {
-            _newToken = UserStore.CreateToken(_path, _newTokenName, _newTokenPermission);
+            DateTimeOffset? expires = _newExpiry is null
+                ? null
+                : new DateTimeOffset(DateTime.SpecifyKind(_newExpiry.Value, DateTimeKind.Local));
+            _newToken = UserStore.CreateToken(_path, _newTokenName, _newTokenPermission, expires);
             _newTokenName = string.Empty;
+            _newExpiry = null;
             _tokenError = null;
             LoadTokens();
         }

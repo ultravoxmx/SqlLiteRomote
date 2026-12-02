@@ -92,8 +92,10 @@ Token resolution on the server:
    omitted entirely.
 
 The token is stored on the server only as a SHA-256 hash, is shown in plaintext only once at
-creation and can be revoked. Revocation affects new sessions; a session already open keeps its
-permission until it disconnects. In local mode there is no server and tokens are not used.
+creation and can be revoked. A token may also have an optional expiration timestamp: if it is set
+and the current time is past it, resolution fails exactly as for a revoked token. Revocation and
+expiration affect new sessions; a session already open keeps its permission until it disconnects.
+In local mode there is no server and tokens are not used.
 
 ### `open_session_response` (server → client)
 

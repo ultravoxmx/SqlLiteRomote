@@ -19,6 +19,8 @@ public sealed class DatabaseTokenInfo
 
     public DateTimeOffset CreatedAtUtc { get; set; }
 
+    public DateTimeOffset? ExpiresAtUtc { get; set; }
+
     public DateTimeOffset? RevokedAtUtc { get; set; }
 }
 

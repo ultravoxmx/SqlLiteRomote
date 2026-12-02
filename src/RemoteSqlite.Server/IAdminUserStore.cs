@@ -43,7 +43,11 @@ public interface IAdminUserStore
 
     IReadOnlyList<DatabaseTokenInfo> ListTokens(string databasePath);
 
-    string CreateToken(string databasePath, string name, DatabaseTokenPermission permission);
+    string CreateToken(
+        string databasePath,
+        string name,
+        DatabaseTokenPermission permission,
+        DateTimeOffset? expiresAtUtc = null);
 
     void RevokeToken(string id);
 

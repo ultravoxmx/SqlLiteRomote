@@ -392,7 +392,7 @@ DELETE FROM admin_users WHERE username = $username;";
         {
             using SqliteCommand command = _connection.CreateCommand();
             command.CommandText = @"
-SELECT id, path, name, permission, created_at, revoked_at
+SELECT id, path, name, permission, created_at, expires_at, revoked_at
 FROM database_tokens WHERE path = $path ORDER BY created_at;";
             command.Parameters.AddWithValue("$path", full);
 
@@ -408,10 +408,14 @@ FROM database_tokens WHERE path = $path ORDER BY created_at;";
                     Permission = Enum.Parse<DatabaseTokenPermission>(reader.GetString(3)),
                     CreatedAtUtc = DateTimeOffset.Parse(
                         reader.GetString(4), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind),
-                    RevokedAtUtc = reader.IsDBNull(5)
+                    ExpiresAtUtc = reader.IsDBNull(5)
                         ? null
                         : DateTimeOffset.Parse(
-                            reader.GetString(5), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind)
+                            reader.GetString(5), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind),
+                    RevokedAtUtc = reader.IsDBNull(6)
+                        ? null
+                        : DateTimeOffset.Parse(
+                            reader.GetString(6), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind)
                 });
             }
 
@@ -419,7 +423,11 @@ FROM database_tokens WHERE path = $path ORDER BY created_at;";
         }
     }
 
-    public string CreateToken(string databasePath, string name, DatabaseTokenPermission permission)
+    public string CreateToken(
+        string databasePath,
+        string name,
+        DatabaseTokenPermission permission,
+        DateTimeOffset? expiresAtUtc = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(databasePath);
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
@@ -433,14 +441,17 @@ FROM database_tokens WHERE path = $path ORDER BY created_at;";
         {
             using SqliteCommand command = _connection.CreateCommand();
             command.CommandText = @"
-INSERT INTO database_tokens (id, path, name, token_hash, permission, created_at, revoked_at)
-VALUES ($id, $path, $name, $hash, $permission, $created, NULL);";
+INSERT INTO database_tokens (id, path, name, token_hash, permission, created_at, expires_at, revoked_at)
+VALUES ($id, $path, $name, $hash, $permission, $created, $expires, NULL);";
             command.Parameters.AddWithValue("$id", Guid.NewGuid().ToString("N"));
             command.Parameters.AddWithValue("$path", full);
             command.Parameters.AddWithValue("$name", name.Trim());
             command.Parameters.AddWithValue("$hash", hash);
             command.Parameters.AddWithValue("$permission", permission.ToString());
             command.Parameters.AddWithValue("$created", DateTimeOffset.UtcNow.ToString("O", CultureInfo.InvariantCulture));
+            command.Parameters.AddWithValue("$expires", expiresAtUtc is null
+                ? DBNull.Value
+                : expiresAtUtc.Value.ToString("O", CultureInfo.InvariantCulture));
             command.ExecuteNonQuery();
         }
 
@@ -473,7 +484,7 @@ VALUES ($id, $path, $name, $hash, $permission, $created, NULL);";
         {
             using SqliteCommand command = _connection.CreateCommand();
             command.CommandText = @"
-SELECT path, permission FROM database_tokens
+SELECT path, permission, expires_at FROM database_tokens
 WHERE token_hash = $hash AND revoked_at IS NULL;";
             command.Parameters.AddWithValue("$hash", hash);
 
@@ -481,6 +492,16 @@ WHERE token_hash = $hash AND revoked_at IS NULL;";
             if (!reader.Read())
             {
                 return null;
+            }
+
+            if (!reader.IsDBNull(2))
+            {
+                DateTimeOffset expires = DateTimeOffset.Parse(
+                    reader.GetString(2), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind);
+                if (expires <= DateTimeOffset.UtcNow)
+                {
+                    return null;
+                }
             }
 
             return new DatabaseTokenMatch(
@@ -580,10 +601,12 @@ CREATE TABLE IF NOT EXISTS database_tokens (
     token_hash TEXT NOT NULL UNIQUE,
     permission TEXT NOT NULL,
     created_at TEXT NOT NULL,
+    expires_at TEXT,
     revoked_at TEXT
 );";
         command.ExecuteNonQuery();
 
+        EnsureColumn("database_tokens", "expires_at", "TEXT");
         EnsureColumn("databases", "id", "TEXT NOT NULL DEFAULT ''");
         BackfillDatabaseIds();
 

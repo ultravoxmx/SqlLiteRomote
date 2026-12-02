@@ -70,6 +70,25 @@ public sealed class DatabaseTokenTests : IDisposable
         Assert.NotNull(Assert.Single(store.ListTokens(database)).RevokedAtUtc);
     }
 
+    [Fact]
+    public void ExpiredTokenNoLongerResolves()
+    {
+        string system = Path.Combine(_directory, "system.db");
+        string database = Path.Combine(_directory, "app.db");
+
+        using var store = new SqliteSettingsStore(system, new RuntimeSettings());
+        string expired = store.CreateToken(
+            database, "expired", DatabaseTokenPermission.ReadOnly, DateTimeOffset.UtcNow.AddMinutes(-1));
+        string valid = store.CreateToken(
+            database, "valid", DatabaseTokenPermission.ReadWrite, DateTimeOffset.UtcNow.AddDays(1));
+
+        Assert.Null(store.ResolveToken(expired));
+        Assert.NotNull(store.ResolveToken(valid));
+        DatabaseTokenInfo expiredInfo = Assert.Single(
+            store.ListTokens(database), token => token.Name == "expired");
+        Assert.NotNull(expiredInfo.ExpiresAtUtc);
+    }
+
     [Theory]
     [InlineData("SELECT * FROM Items", SqlOperation.Read)]
     [InlineData("  explain select * from Items", SqlOperation.Read)]

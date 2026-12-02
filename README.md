@@ -366,7 +366,8 @@ Each database can have one or more authorization tokens. A token identifies the 
 permission level: `ReadOnly` (SELECT only), `ReadWrite` (DML and transactions), or `Schema` (DDL
 and migrations). Tokens are created from the database detail page by the administrator or by a
 user who owns that database. The plaintext token is shown only once; only its SHA-256 hash is
-stored. Tokens can be revoked at any time without affecting other tokens.
+stored. Tokens can be revoked at any time and may have an optional expiration timestamp; after
+that instant the token is rejected like a revoked one. Neither affects sessions already open.
 
 When a client connects, it passes the token in the connection string:
 
