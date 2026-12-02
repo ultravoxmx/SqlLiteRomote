@@ -372,11 +372,12 @@ that instant the token is rejected like a revoked one. Neither affects sessions 
 When a client connects, it passes the token in the connection string:
 
 ```
-Transport=tcp;Server=miohost;Port=5555;Database=app.db;Token=rs_xxx...
+Transport=tcp;Server=127.0.0.1;Port=5555;Token=rs_xxx...;QuerySplitting=Split
 ```
 
-The token determines the database and permission. If `Database` is also present it must match
-the token's database, otherwise the server rejects the session. The global `RemoteSqlite:Token`
+`Database` is optional with a per-database token: the token already identifies the database.
+If `Database` is present it must match, otherwise the server rejects the session. Since `Token`
+is a remote keyword, `Transport` also defaults to `tcp` when omitted. The global `RemoteSqlite:Token`
 from `appsettings.json` remains a master/admin token with full access. Local mode does not use
 tokens because no server is involved.
 
