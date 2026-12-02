@@ -32,6 +32,9 @@ direttamente da GitHub.
 Per integrare RemoteSQLite in un progetto esistente con l'aiuto di un'AI, segui
 [`docs/AI-INTEGRATION-GUIDE.md`](docs/AI-INTEGRATION-GUIDE.md).
 
+Il protocollo di rete è documentato in [`docs/PROTOCOL.md`](docs/PROTOCOL.md): framing, envelope,
+messaggi, transazioni, codifica dei valori e token di autorizzazione.
+
 **Percorso della tua applicazione: EF Core → RemoteSqlite → Server → ADO.NET → SQLite**
 
 ![Integrazione dell'applicazione](docs/application-integration.svg)

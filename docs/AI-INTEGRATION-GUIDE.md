@@ -4,6 +4,9 @@ This guide tells an AI agent how to add RemoteSQLite to an existing .NET applica
 in order. Do not invent APIs or project names: everything below refers to the code in this
 repository.
 
+The wire protocol is specified in [`PROTOCOL.md`](PROTOCOL.md). Read it before implementing a
+custom client; do not guess framing, message types or value encoding.
+
 ## 0. What RemoteSQLite is
 
 RemoteSQLite is an ADO.NET provider that lets an application use a SQLite file without changing
