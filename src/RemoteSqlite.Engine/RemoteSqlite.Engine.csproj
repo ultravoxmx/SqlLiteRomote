@@ -9,7 +9,7 @@
 
   <PropertyGroup>
     <PackageId>RemoteSqlite.Engine</PackageId>
-    <Version>1.1.0</Version>
+    <Version>1.1.1</Version>
     <Authors>RemoteSqlite</Authors>
     <Description>Shared Microsoft.Data.Sqlite execution engine used by the RemoteSqlite server and by the local transport of the provider.</Description>
     <PackageTags>sqlite;ado.net;remote;efcore</PackageTags>

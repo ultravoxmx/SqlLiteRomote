@@ -92,9 +92,11 @@ public sealed class RemoteSqliteConnection : DbConnection
         }
 
         RemoteSqliteConnectionStringBuilder settings = RemoteSqliteConnectionStringBuilder.Parse(_connectionString);
-        if (string.IsNullOrWhiteSpace(settings.Database))
+        if (string.IsNullOrWhiteSpace(settings.Database)
+            && (settings.IsLocal || string.IsNullOrWhiteSpace(settings.Token)))
         {
-            throw new InvalidOperationException("The connection string must contain a Database value.");
+            throw new InvalidOperationException(
+                "The connection string must contain a Database value, unless a database token is used.");
         }
 
         _settings = settings;
