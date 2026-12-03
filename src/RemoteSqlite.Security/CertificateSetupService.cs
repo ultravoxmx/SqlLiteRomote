@@ -51,17 +51,30 @@ public sealed class CertificateSetupService
             }
         }
 
+        byte[]? pfx = null;
         if (certificate is null)
         {
             certificate = LocalCertificateFactory.Create(
                 options.Endpoints, options.Subject, DateTimeOffset.UtcNow.AddDays(-1), options.Validity);
-            InstallInMachineStore(certificate);
+            pfx = LocalCertificateFactory.ExportPfx(certificate, options.PfxPassword);
+
+            // CreateSelfSigned uses an ephemeral key on Windows. Importing from the PFX with
+            // MachineKeySet | PersistKeySet makes the private key available to LocalSystem.
+#pragma warning disable SYSLIB0057
+            using X509Certificate2 persisted = new(
+                pfx,
+                options.PfxPassword,
+                X509KeyStorageFlags.MachineKeySet
+                    | X509KeyStorageFlags.PersistKeySet
+                    | X509KeyStorageFlags.Exportable);
+#pragma warning restore SYSLIB0057
+            InstallInMachineStore(persisted);
             _registry.Save(certificate.Thumbprint);
             created = true;
         }
 
         Directory.CreateDirectory(options.OutputDirectory);
-        byte[] pfx = LocalCertificateFactory.ExportPfx(certificate, options.PfxPassword);
+        pfx ??= LocalCertificateFactory.ExportPfx(certificate, options.PfxPassword);
         File.WriteAllBytes(options.PfxPath, pfx);
         File.WriteAllBytes(
             options.PublicCertificatePath,
@@ -74,8 +87,9 @@ public sealed class CertificateSetupService
             trustInstalled = InstallLocalTrust(certificate.Thumbprint);
         }
 
+        using X509Certificate2? stored = LoadManagedCertificate();
         CertificateValidationResult validation = CertificateInspector.Validate(
-            certificate, options.Endpoints, requirePrivateKey: true);
+            stored ?? certificate, options.Endpoints, requirePrivateKey: true);
 
         return new CertificateSetupReport(
             certificate.Thumbprint, created, trustInstalled, warnings, validation);

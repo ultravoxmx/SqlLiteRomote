@@ -29,6 +29,7 @@
 
   <ItemGroup>
     <Compile Include="Product.wxs" />
+    <Compile Include="ServerExecutable.wxs" />
     <Compile Include="Components.g.wxs" />
   </ItemGroup>
 

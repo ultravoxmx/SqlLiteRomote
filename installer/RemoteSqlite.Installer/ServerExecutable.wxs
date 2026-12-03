@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
+  <Fragment>
+    <DirectoryRef Id="INSTALLFOLDER">
+      <Component Id="ServerExecutable" Guid="{3B8A6D14-7C05-4E92-9A1B-6D2F8C4A7E31}">
+        <File Id="RemoteSqliteServerExe"
+              Source="$(var.PublishDir)RemoteSqlite.Server.exe"
+              KeyPath="yes" />
+
+        <ServiceInstall Id="RemoteSqliteService"
+                        Name="RemoteSqlite Server"
+                        DisplayName="RemoteSqlite Server"
+                        Description="RemoteSqlite server with HTTPS admin console"
+                        Type="ownProcess"
+                        Start="auto"
+                        ErrorControl="normal"
+                        Account="LocalSystem"
+                        Vital="yes" />
+
+        <ServiceControl Id="RemoteSqliteServiceControl"
+                        Name="RemoteSqlite Server"
+                        Start="install"
+                        Stop="both"
+                        Remove="uninstall"
+                        Wait="yes" />
+      </Component>
+    </DirectoryRef>
+  </Fragment>
+</Wix>

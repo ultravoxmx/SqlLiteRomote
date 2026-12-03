@@ -17,6 +17,7 @@
 
     <Feature Id="ServerFeature" Title="RemoteSqlite Server" Level="1">
       <ComponentGroupRef Id="ServerFiles" />
+      <ComponentRef Id="ServerExecutable" />
     </Feature>
 
     <Directory Id="TARGETDIR" Name="SourceDir">

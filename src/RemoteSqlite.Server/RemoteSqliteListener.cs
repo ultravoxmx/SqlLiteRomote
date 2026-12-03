@@ -142,7 +142,15 @@ public sealed class RemoteSqliteListener
     {
         using (client)
         {
-            await HandleStreamAsync(client.GetStream(), cancellationToken).ConfigureAwait(false);
+            try
+            {
+                await HandleStreamAsync(client.GetStream(), cancellationToken).ConfigureAwait(false);
+            }
+            catch (Exception exception)
+            {
+                _loggerFactory.CreateLogger<RemoteSqliteListener>()
+                    .LogWarning(exception, "TCP session failed");
+            }
         }
     }
 

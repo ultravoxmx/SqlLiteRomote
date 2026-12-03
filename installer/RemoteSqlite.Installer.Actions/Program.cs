@@ -1,10 +1,9 @@
-using System.Diagnostics;
+using System.Runtime.Versioning;
 using System.Security.Cryptography;
 using System.Text.Json;
+using Microsoft.Win32;
 using System.Text.Json.Nodes;
 using RemoteSqlite.Security;
-
-const string ServiceName = "RemoteSqlite Server";
 
 if (args.Length == 0)
 {
@@ -38,7 +37,6 @@ try
 {
     if (command.Equals("remove", StringComparison.OrdinalIgnoreCase))
     {
-        RemoveService();
         var options = new CertificateSetupOptions
         {
             OutputDirectory = certificateDirectory,
@@ -100,8 +98,10 @@ try
         return 1;
     }
 
+#pragma warning disable CA1416 // Windows-only installer action.
+    SetMachineCertificatePassword(setupOptions.PfxPassword);
+#pragma warning restore CA1416
     UpdateAppSettings(installDirectory, report.Thumbprint);
-    EnsureService(installDirectory);
     Console.WriteLine($"Certificate configured: {report.Thumbprint}");
     return 0;
 }
@@ -110,6 +110,18 @@ catch (Exception exception)
     Console.Error.WriteLine($"Installer action failed: {exception.Message}");
     return 1;
 }
+
+#pragma warning disable CA1416 // Windows-only installer action.
+static void SetMachineCertificatePassword(string password)
+{
+    const string key = @"SYSTEM\CurrentControlSet\Control\Session Manager\Environment";
+    Registry.SetValue(
+        @"HKEY_LOCAL_MACHINE\" + key,
+        "REMOTESQLITE_CERTIFICATE_PASSWORD",
+        password,
+        RegistryValueKind.String);
+}
+#pragma warning restore CA1416
 
 static void UpdateAppSettings(string installDirectory, string thumbprint)
 {
@@ -122,84 +134,14 @@ static void UpdateAppSettings(string installDirectory, string thumbprint)
     JsonNode? root = JsonNode.Parse(File.ReadAllText(path));
     JsonObject admin = root?["Admin"] as JsonObject
         ?? throw new InvalidOperationException("The Admin section is missing from appsettings.json.");
-    admin["CertificateThumbprint"] = thumbprint;
-    admin["CertificatePath"] = string.Empty;
+    // The CNG private key is not reliably persisted in LocalMachine\My for Kestrel/SslStream.
+    // Load the PFX directly instead; the password is provided only through a machine-level
+    // environment variable written by this elevated installer action.
+    admin["CertificateThumbprint"] = string.Empty;
+    admin["CertificatePath"] = Path.Combine(
+        Path.GetDirectoryName(path)!, "certificates", "remotesqlite-server.pfx");
 
     File.WriteAllText(path, root!.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
 }
 
-static void EnsureService(string installDirectory)
-{
-    string executable = Path.Combine(installDirectory, "RemoteSqlite.Server.exe");
-    if (!File.Exists(executable))
-    {
-        throw new FileNotFoundException("RemoteSqlite.Server.exe was not found.", executable);
-    }
 
-    int result;
-    if (RunSc("query", ServiceName) == 0)
-    {
-        result = RunSc("config", ServiceName, $"binPath= \"{executable}\"", "start= auto");
-    }
-    else
-    {
-        result = RunSc("create", ServiceName, $"binPath= \"{executable}\"", "start= auto");
-    }
-
-    if (result != 0)
-    {
-        throw new InvalidOperationException($"sc.exe could not configure the service (exit code {result}).");
-    }
-
-    result = RunSc("start", ServiceName);
-    if (result != 0)
-    {
-        Console.Error.WriteLine($"Warning: the service could not be started (exit code {result}).");
-    }
-}
-
-static void RemoveService()
-{
-    if (RunSc("query", ServiceName) != 0)
-    {
-        return;
-    }
-
-    RunSc("stop", ServiceName);
-    RunSc("delete", ServiceName);
-}
-
-static int RunSc(params string[] arguments)
-{
-    var start = new ProcessStartInfo
-    {
-        FileName = "sc.exe",
-        UseShellExecute = false,
-        RedirectStandardOutput = true,
-        RedirectStandardError = true,
-        CreateNoWindow = true
-    };
-
-    foreach (string argument in arguments)
-    {
-        start.ArgumentList.Add(argument);
-    }
-
-    using Process process = Process.Start(start)
-        ?? throw new InvalidOperationException("Could not start sc.exe.");
-    string output = process.StandardOutput.ReadToEnd();
-    string error = process.StandardError.ReadToEnd();
-    process.WaitForExit();
-
-    if (!string.IsNullOrWhiteSpace(output))
-    {
-        Console.WriteLine(output.Trim());
-    }
-
-    if (!string.IsNullOrWhiteSpace(error))
-    {
-        Console.Error.WriteLine(error.Trim());
-    }
-
-    return process.ExitCode;
-}

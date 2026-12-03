@@ -53,10 +53,16 @@ function Find-MSBuild {
 Write-Host 'Publishing server...'
 dotnet publish (Join-Path $repositoryRoot 'src\RemoteSqlite.Server\RemoteSqlite.Server.csproj') `
     -c $Configuration -o $publishDirectory
+if ($LASTEXITCODE -ne 0) {
+    throw "Server publish failed with exit code $LASTEXITCODE"
+}
 
 Write-Host 'Publishing installer actions...'
 dotnet publish (Join-Path $repositoryRoot 'installer\RemoteSqlite.Installer.Actions\RemoteSqlite.Installer.Actions.csproj') `
     -c $Configuration -o $publishDirectory
+if ($LASTEXITCODE -ne 0) {
+    throw "Installer actions publish failed with exit code $LASTEXITCODE"
+}
 
 if (Test-Path $generatedWxs) {
     Remove-Item $generatedWxs -Force
@@ -64,8 +70,9 @@ if (Test-Path $generatedWxs) {
 
 $heat = Find-Heat
 Write-Host "Harvesting files with $heat"
+$transform = Join-Path $installerRoot 'RemoteSqlite.Installer\exclude-server-exe.xsl'
 & $heat dir $publishDirectory -ag -srd -cg ServerFiles -dr INSTALLFOLDER `
-    -var var.PublishDir -out $generatedWxs
+    -var var.PublishDir -t $transform -out $generatedWxs
 if ($LASTEXITCODE -ne 0) {
     throw "heat.exe failed with exit code $LASTEXITCODE"
 }
