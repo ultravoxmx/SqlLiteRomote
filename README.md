@@ -1,190 +1,190 @@
 # RemoteSqlite
 
-Provider ADO.NET in C# / .NET 10 per usare un file SQLite remoto senza modificare SQLite.
-L'applicazione cambia solo il riferimento al pacchetto e la connection string; il server è
-l'unico processo che apre il file SQLite.
+A C# / .NET 10 ADO.NET provider for using a remote SQLite file without modifying SQLite.
+The application only changes the package reference and the connection string; the server is
+the only process that opens the SQLite file.
 
-## Requisiti
+## Requirements
 
-- .NET SDK 10.0 (verificato con 10.0.402): `dotnet build`, `dotnet test` e `dotnet pack` funzionano
-  da riga di comando.
-- Per aprire e compilare la soluzione **dentro Visual Studio** serve Visual Studio 18.0 o successivo:
-  Visual Studio 2022 (MSBuild 17.14) non supporta il target `net10.0` e segnala `NETSDK1209`.
-  Non è presente un `global.json` che vincoli l'SDK, così la CLI usa sempre l'SDK 10 installato.
+- .NET SDK 10.0 (verified with 10.0.402): `dotnet build`, `dotnet test` and `dotnet pack` work
+  from the command line.
+- To open and build the solution **inside Visual Studio** you need Visual Studio 18.0 or later:
+  Visual Studio 2022 (MSBuild 17.14) does not support the `net10.0` target and reports `NETSDK1209`.
+  There is no `global.json` pinning the SDK, so the CLI always uses the installed SDK 10.
 
-## Progetti
+## Projects
 
-| Progetto | Tipo | Contenuto |
+| Project | Type | Contents |
 | --- | --- | --- |
-| `RemoteSqlite.Protocol` | libreria, pacchetto NuGet | messaggi JSON versionati, framing a 4 byte, codifica dei valori |
-| `RemoteSqlite.Engine` | libreria, pacchetto NuGet | esecuzione su Microsoft.Data.Sqlite condivisa tra server e provider in modalità locale |
-| `RemoteSqlite` | libreria, pacchetto NuGet | `RemoteSqliteConnection`, `Command`, `DataReader`, `Parameter`, `Transaction`, trasporti TCP, named pipe e locale |
-| `RemoteSqlite.EntityFrameworkCore` | libreria, pacchetto NuGet | `UseRemoteSqlite()` e database creator custom per `EnsureCreated`/migrazioni |
-| `RemoteSqlite.Security` | libreria interna | creazione, validazione ed esportazione dei certificati HTTPS |
-| `RemoteSqlite.Server` | app ASP.NET Core / .NET tool | listener TCP e named pipe, sessioni, gestore per database, WAL, console di amministrazione Blazor Server |
-| `RemoteSqlite.Tests` | xUnit | test di framing, connection string e end-to-end client/server |
+| `RemoteSqlite.Protocol` | library, NuGet package | versioned JSON messages, 4-byte framing, value encoding |
+| `RemoteSqlite.Engine` | library, NuGet package | execution on Microsoft.Data.Sqlite shared between the server and the provider in local mode |
+| `RemoteSqlite` | library, NuGet package | `RemoteSqliteConnection`, `Command`, `DataReader`, `Parameter`, `Transaction`, TCP, named pipe and local transports |
+| `RemoteSqlite.EntityFrameworkCore` | library, NuGet package | `UseRemoteSqlite()` and a custom database creator for `EnsureCreated`/migrations |
+| `RemoteSqlite.Security` | internal library | HTTPS certificate creation, validation and export |
+| `RemoteSqlite.Server` | ASP.NET Core app / .NET tool | TCP and named pipe listeners, sessions, per-database manager, WAL, Blazor Server admin console |
+| `RemoteSqlite.Tests` | xUnit | framing, connection string and end-to-end client/server tests |
 
-## Architettura
+## Architecture
 
-I diagrammi sono in formato SVG vettoriale nella cartella `docs/` e sono renderizzati
-direttamente da GitHub.
+The diagrams are vector SVG files in the `docs/` folder and are rendered directly by GitHub.
 
-Per integrare RemoteSQLite in un progetto esistente con l'aiuto di un'AI, segui
+To integrate RemoteSQLite into an existing project with the help of an AI, follow
 [`docs/AI-INTEGRATION-GUIDE.md`](docs/AI-INTEGRATION-GUIDE.md).
 
-Il protocollo di rete è documentato in [`docs/PROTOCOL.md`](docs/PROTOCOL.md): framing, envelope,
-messaggi, transazioni, codifica dei valori e token di autorizzazione.
+The network protocol is documented in [`docs/PROTOCOL.md`](docs/PROTOCOL.md): framing, envelope,
+messages, transactions, value encoding and authorization tokens.
 
-**Percorso della tua applicazione: EF Core → RemoteSqlite → Server → ADO.NET → SQLite**
+**Your application's path: EF Core → RemoteSqlite → Server → ADO.NET → SQLite**
 
-![Integrazione dell'applicazione](docs/application-integration.svg)
+![Application integration](docs/application-integration.svg)
 
-**Panoramica dei componenti e dei tre trasporti**
+**Component overview and the three transports**
 
-![Panoramica dell'architettura](docs/architecture-overview.svg)
+![Architecture overview](docs/architecture-overview.svg)
 
-**Flusso di una richiesta, dalla scelta del trasporto alle risposte**
+**Flow of a request, from transport selection to responses**
 
-![Flusso di una richiesta](docs/request-flow.svg)
+![Request flow](docs/request-flow.svg)
 
-**Struttura interna del gestore di un database**
+**Internal structure of a database manager**
 
 ![DatabaseManager](docs/database-manager.svg)
 
-**Console di amministrazione e impostazioni a caldo**
+**Admin console and hot-reload settings**
 
-![Console di amministrazione](docs/admin-console.svg)
+![Admin console](docs/admin-console.svg)
 
 **Admin console — Overview dashboard**
 
 ![Admin console dashboard](docs/admin-dashboard.png)
 
-## Cosa è implementato (versione minima delle specifiche)
+## What is implemented (minimum version of the specifications)
 
-- framing a 4 byte big-endian + JSON con `version`, `requestId` e `type`;
-- trasporto TCP, named pipe e locale, una sessione per tutta la vita della connessione;
-  in locale il file viene aperto direttamente, senza socket né server;
-- apertura sessione, `ExecuteNonQuery`, `ExecuteScalar`, `ExecuteReader` con parametri;
-- risultati SELECT inviati come schema + blocchi di righe + fine dati;
-- transazioni `begin` / `commit` / `rollback` con lease dello scrittore per tutta la transazione;
-- gestore per database (`DatabaseManager`) con coda FIFO, WAL attivato all'apertura,
-  flag `ParallelSelect` e `IsRunning`, contatori di richieste/byte/attese e chiusura dopo inattività;
-- letture in parallelo (o serializzate, se la spunta è disattivata) e scritture sempre seriali;
-- deduplicazione delle richieste: il server memorizza gli ultimi id eseguiti e la risposta,
-  quindi un id ripetuto non riesegue la scrittura;
-- chiusura della sessione e rollback automatico se il canale cade o la transazione scade;
-- console di amministrazione Blazor Server su Kestrel, HTTPS, login a cookie con password hashate;
-- statistiche per database aggiornate in tempo reale in-process, senza endpoint HTTP dedicato;
-- database SQLite di sistema per impostazioni runtime e proprietà dei database, rilette a caldo;
-- token di autenticazione semplice (opzionale, lato server);
-- server eseguibile da console, come servizio Windows (`UseWindowsService`) e come tool NuGet.
+- 4-byte big-endian framing + JSON with `version`, `requestId` and `type`;
+- TCP, named pipe and local transport, one session for the lifetime of the connection;
+  locally the file is opened directly, with no socket or server;
+- session open, `ExecuteNonQuery`, `ExecuteScalar`, `ExecuteReader` with parameters;
+- SELECT results sent as schema + row blocks + end of data;
+- `begin` / `commit` / `rollback` transactions with a writer lease for the whole transaction;
+- per-database manager (`DatabaseManager`) with a FIFO queue, WAL enabled on open,
+  `ParallelSelect` and `IsRunning` flags, request/byte/wait counters and closure after inactivity;
+- parallel reads (or serialized, if the checkbox is off) and always serial writes;
+- request deduplication: the server stores the last executed ids and their responses,
+  so a repeated id does not re-execute the write;
+- session closure and automatic rollback if the channel drops or the transaction expires;
+- Blazor Server admin console on Kestrel, HTTPS, cookie login with hashed passwords;
+- per-database statistics updated live in-process, with no dedicated HTTP endpoint;
+- a system SQLite database for runtime settings and database properties, reloaded hot;
+- simple authentication token (optional, server side);
+- the server runs from the console, as a Windows service (`UseWindowsService`) and as a NuGet tool.
 
-Rimandato alle fasi successive: TLS, formato binario, gestione avanzata degli errori e
-riconnessione automatica. `EnsureDeleted()` non è supportato (il file è sul server).
+Deferred to later phases: TLS, binary format, advanced error handling and automatic reconnection.
+`EnsureDeleted()` is not supported (the file lives on the server).
 
-## Build e test
+## Build and test
 
 ```bash
 dotnet build SqlLiteRomote.sln
 dotnet test SqlLiteRomote.sln
 ```
 
-### Test rapido end-to-end (un solo comando)
+### Quick end-to-end test (single command)
 
-`samples/RemoteSqlite.Sample` avvia un server in-process su una porta libera, usa il client
-reale su TCP e verifica INSERT con parametri, blob, `ExecuteScalar`, lettura a blocchi e
-rollback di una transazione. Alla fine stampa `TEST OK`.
+`samples/RemoteSqlite.Sample` starts an in-process server on a free port, uses the real client over
+TCP and verifies parameterized INSERTs, blobs, `ExecuteScalar`, block reads and a transaction
+rollback. It prints `TEST OK` at the end.
 
 ```bash
 dotnet run --project samples/RemoteSqlite.Sample/RemoteSqlite.Sample.csproj
 ```
 
-### Test con server e client in due processi separati
+### Test with server and client in two separate processes
 
-1. Avvia il server (porta predefinita 5555, database nella cartella configurata in
+1. Start the server (default port 5555, database in the folder configured in
    `appsettings.json`):
 
    ```bash
    dotnet run --project src/RemoteSqlite.Server/RemoteSqlite.Server.csproj
    ```
 
-2. In un altro terminale avvia il sample in modalità client:
+2. In another terminal start the sample in client mode:
 
    ```bash
    dotnet run --project samples/RemoteSqlite.Sample/RemoteSqlite.Sample.csproj -- --external --port 5555 --database app.db
    ```
 
-   Il sample userà la connection string
+   The sample will use the connection string
    `Transport=tcp;Server=127.0.0.1;Port=5555;Database=app.db;ConnectTimeout=5`.
 
-### Test su named pipe
+### Test on a named pipe
 
-Avvia il server come sopra (la pipe è attiva di default), poi:
+Start the server as above (the pipe is enabled by default), then:
 
 ```bash
 dotnet run --project samples/RemoteSqlite.WriteClient/RemoteSqlite.WriteClient.csproj -- \
   --transport pipe --pipe remotesqlite --database app.db
 ```
 
-Oppure, con EF Core:
+Or, with EF Core:
 
 ```bash
 dotnet run --project SqlTest/SqlTest.csproj -- \
   --transport pipe --pipe remotesqlite --database efcore.db
 ```
 
-### Client EF Core completo (TCP, named pipe e locale)
+### Full EF Core client (TCP, named pipe and local)
 
-`samples/RemoteSqlite.EfCoreServerClient` è un programma autonomo che usa `UseRemoteSqlite()`:
-crea lo schema con `EnsureCreatedAsync()`, inserisce e aggiorna una riga con `SaveChangesAsync()`
-e legge con una query LINQ. Funziona con tutte e tre le modalità di trasporto.
+`samples/RemoteSqlite.EfCoreServerClient` is a self-contained program that uses `UseRemoteSqlite()`:
+it creates the schema with `EnsureCreatedAsync()`, inserts and updates a row with `SaveChangesAsync()`
+and reads with a LINQ query. It works with all three transport modes.
 
-Con il server avviato come sopra:
+With the server started as above:
 
 ```bash
 dotnet run --project samples/RemoteSqlite.EfCoreServerClient -- \
   --server 127.0.0.1 --port 5555 --database efcore-demo.db
 ```
 
-Su named pipe:
+On a named pipe:
 
 ```bash
 dotnet run --project samples/RemoteSqlite.EfCoreServerClient -- \
   --transport pipe --server . --pipe remotesqlite --database efcore-demo.db
 ```
 
-In locale, senza avviare il server:
+Locally, without starting the server:
 
 ```bash
 dotnet run --project samples/RemoteSqlite.EfCoreServerClient -- \
-  --transport local --database "C:\dati\efcore-demo.db"
+  --transport local --database "C:\data\efcore-demo.db"
 ```
 
-## Pacchetti NuGet
+## NuGet packages
 
 ```bash
 dotnet pack SqlLiteRomote.sln -c Release -o packages
 ```
 
-Il file `NuGet.Config` nella radice della soluzione registra la cartella `packages/` come
-sorgente **`LocalPackages`**: Visual Studio la rileva automaticamente quando apri la soluzione.
-I progetti sample non sono packabili, quindi nel feed compaiono solo le cinque librerie vere.
+The `NuGet.Config` file at the solution root registers the `packages/` folder as a
+**`LocalPackages`** source: Visual Studio picks it up automatically when you open the solution.
+The sample projects are not packable, so only the five real libraries appear in the feed.
 
-Per installarli da Visual Studio:
-1. `Strumenti → Gestore pacchetti NuGet → Gestisci i pacchetti NuGet per la soluzione`;
-2. in **Origine pacchetti** seleziona `LocalPackages` (se non compare: Opzioni → NuGet →
-   Origini pacchetti → `+`, nome `LocalPackages`, cartella `packages` della soluzione);
-3. installa `RemoteSqlite`, `RemoteSqlite.EntityFrameworkCore`, `RemoteSqlite.Engine` e,
-   se ti serve il protocollo a basso livello, `RemoteSqlite.Protocol`.
+To install them from Visual Studio:
 
-Da riga di comando, in alternativa:
+1. `Tools → NuGet Package Manager → Manage NuGet Packages for Solution`;
+2. in **Package source** select `LocalPackages` (if it does not appear: Options → NuGet →
+   Package Sources → `+`, name `LocalPackages`, folder `packages` of the solution);
+3. install `RemoteSqlite`, `RemoteSqlite.EntityFrameworkCore`, `RemoteSqlite.Engine` and,
+   if you need the low-level protocol, `RemoteSqlite.Protocol`.
+
+From the command line instead:
 
 ```bash
-dotnet nuget add source <cartella-assoluta-di-packages> -n LocalPackages
+dotnet nuget add source <absolute-path-to-packages-folder> -n LocalPackages
 dotnet add package RemoteSqlite --version 1.1.1 -s LocalPackages
 ```
 
-Oppure singolarmente:
+Or individually:
 
 ```bash
 dotnet pack src/RemoteSqlite.Protocol/RemoteSqlite.Protocol.csproj -c Release
@@ -194,16 +194,16 @@ dotnet pack src/RemoteSqlite.EntityFrameworkCore/RemoteSqlite.EntityFrameworkCor
 dotnet pack src/RemoteSqlite.Server/RemoteSqlite.Server.csproj -c Release
 ```
 
-I pacchetti `RemoteSqlite.Protocol`, `RemoteSqlite.Engine` e `RemoteSqlite` vanno pubblicati su un feed NuGet
-(riferimento locale durante lo sviluppo: `dotnet nuget add source <cartella>`).
-Il server è impacchettato come .NET Global Tool:
+The `RemoteSqlite.Protocol`, `RemoteSqlite.Engine` and `RemoteSqlite` packages must be published to a
+NuGet feed (local reference during development: `dotnet nuget add source <folder>`).
+The server is packaged as a .NET Global Tool:
 
 ```bash
-dotnet tool install --global --add-source <cartella-pacchetti> RemoteSqlite.Server
+dotnet tool install --global --add-source <packages-folder> RemoteSqlite.Server
 remotesqlite-server
 ```
 
-## Configurazione server
+## Server configuration
 
 `appsettings.json`:
 
@@ -226,20 +226,20 @@ remotesqlite-server
 }
 ```
 
-`Database` nella connection string può essere un nome (risolto in `DatabaseDirectory`) o un
-percorso assoluto sul server. Se `Token` è valorizzato, il client deve inviare lo stesso token.
+`Database` in the connection string can be a name (resolved in `DatabaseDirectory`) or an
+absolute path on the server. If `Token` is set, the client must send the same token.
 
-### Database di sistema e impostazioni a caldo
+### System database and hot-reload settings
 
-Impostazioni runtime (`QueueTimeoutSeconds`, `TransactionTimeoutSeconds`, `RowBlockSize`,
-`MaxCachedResponses`, `ManagerIdleTimeoutSeconds`) e proprietà dei database (`ParallelSelect`,
-`IsRunning`, nome visualizzato) sono salvate in un piccolo SQLite di sistema indicato da
-`SystemDatabasePath` (di default `remotesqlite-system.db` dentro `DatabaseDirectory`).
-Il servizio le applica a caldo, senza riavvio: un cambiamento vale dalle richieste successive.
-Indirizzo di bind, porte, named pipe e token restano in `appsettings.json` e richiedono il
-riavvio del servizio.
+Runtime settings (`QueueTimeoutSeconds`, `TransactionTimeoutSeconds`, `RowBlockSize`,
+`MaxCachedResponses`, `ManagerIdleTimeoutSeconds`) and database properties (`ParallelSelect`,
+`IsRunning`, display name) are saved in a small system SQLite database indicated by
+`SystemDatabasePath` (by default `remotesqlite-system.db` inside `DatabaseDirectory`).
+The service applies them hot, without a restart: a change takes effect from the next requests.
+The bind address, ports, named pipes and token stay in `appsettings.json` and require a
+service restart.
 
-## Console di amministrazione
+## Admin console
 
 The admin console is a **Blazor Server** app hosted in the same process as the service, on a
 separate Kestrel endpoint (default `127.0.0.1:5599`). It is **HTTPS only**. At startup the server
@@ -326,20 +326,20 @@ files into `Components.g.wxs`, builds the MSI with `msbuild`, and copies the res
 DNS names or IPs (Profile B), extend the `setup` custom action in `Product.wxs` with extra
 `--endpoint` arguments and remove `--no-trust` only for local installations.
 
-- Se `Admin:Username` e `Admin:Password` sono valorizzati, vengono usati per creare il primo
-  utente. Altrimenti al primo avvio viene generata una password casuale, stampata nei log
+- If `Admin:Username` and `Admin:Password` are set, they are used to create the first
+  user. Otherwise a random password is generated at first startup and printed to the logs
   (`Admin console credentials generated: ...`).
-- Le password non vengono salvate in chiaro: nel DB di sistema è memorizzato solo l'hash
-  PBKDF2 prodotto da `PasswordHasher`. Gli utenti successivi vanno creati direttamente nella
-  tabella `admin_users` del DB di sistema.
-- La console è divisa in tre pagine: **Panoramica** (dashboard riassuntiva con KPI, grafico
-  del traffico per database e stato delle code), **Database** (elenco con stato, dimensione,
-  traffico, contatori, spunta SELECT parallele e pulsanti Avvia/Ferma) e **Impostazioni**
-  (parametri runtime applicati a caldo e informazioni di servizio).
-- Le statistiche vengono consegnate alla dashboard tramite un evento in-process (`StatsNotifier`):
-  non esiste più alcun endpoint HTTP/SignalR dedicato, quindi non c'è un canale anonimo da
-  proteggere. La console resta protetta dalla sola autenticazione a cookie.
-  Per ora la si esponga solo su localhost o su una rete interna (default `127.0.0.1`).
+- Passwords are never saved in clear text: only the PBKDF2 hash produced by `PasswordHasher`
+  is stored in the system database. Subsequent users must be created directly in the
+  `admin_users` table of the system database.
+- The console is split into three pages: **Overview** (a summary dashboard with KPIs,
+  traffic per database and queue status), **Databases** (a list with status, size,
+  traffic, counters, a parallel SELECT checkbox and Start/Stop buttons) and **Settings**
+  (runtime parameters applied hot and service information).
+- Statistics are delivered to the dashboard through an in-process event (`StatsNotifier`):
+  there is no dedicated HTTP/SignalR endpoint any more, so there is no anonymous channel
+  to protect. The console remains protected by cookie authentication only.
+  For now, expose it only on localhost or on an internal network (default `127.0.0.1`).
 
 ### Users and database ownership
 
@@ -387,60 +387,58 @@ The console uses a drill-down navigation: **Users → Databases → Details** fo
 queue values, `ParallelSelect`, Start/Stop, and — for administrators only — the list of users
 with access to that database.
 
-Il server ascolta sia su TCP sia sulla named pipe `\\.\pipe\remotesqlite` (configurabile).
-Per usare la pipe dal client:
+The server listens both on TCP and on the named pipe `\\.\pipe\remotesqlite` (configurable).
+To use the pipe from the client:
 
 ```
 Transport=pipe;Server=.;PipeName=remotesqlite;Database=app.db;Token=xxxx
 ```
 
-Su Windows `Server` può essere il nome di una macchina remota (raggiunta via SMB); su Linux
-la pipe è locale e `Server` viene ignorato.
+On Windows `Server` can be the name of a remote machine (reached via SMB); on Linux the pipe is
+local and `Server` is ignored.
 
-## Scelta del trasporto (client)
+## Transport selection (client)
 
-Il provider sceglie il trasporto dalla connection string:
+The provider chooses the transport from the connection string:
 
-- `Transport=Tcp`, `Transport=Pipe` o `Transport=Local` lo selezionano esplicitamente;
-- senza `Transport`, una stringa che descrive solo un file (`C:\data\app.db`, oppure
-  `Data Source=app.db;Mode=ReadWrite`) usa `Local`;
-- senza `Transport`, se compaiono chiavi remote (`Server`, `Port`, `PipeName`, `Token`,
-  `User`, `ConnectTimeout`) vale il comportamento storico, cioè `Tcp`.
+- `Transport=Tcp`, `Transport=Pipe` or `Transport=Local` selects it explicitly;
+- without `Transport`, a string that only describes a file (`C:\data\app.db`, or
+  `Data Source=app.db;Mode=ReadWrite`) uses `Local`;
+- without `Transport`, if remote keys appear (`Server`, `Port`, `PipeName`, `Token`,
+  `User`, `ConnectTimeout`), the historical behaviour applies, i.e. `Tcp`.
 
-Esempi validi:
+Valid examples:
 
 ```
-Transport=tcp;Server=miohost;Port=5555;Database=app.db;Token=xxxx
+Transport=tcp;Server=myhost;Port=5555;Database=app.db;Token=xxxx
 Transport=pipe;Server=.;PipeName=remotesqlite;Database=app.db
 Transport=Local;Data Source=C:\data\app.db
 Data Source=C:\data\app.db
 C:\data\app.db
 ```
 
-In modalità `Local` il provider non apre alcun socket e non contatta il server: passa
-comandi, parametri, lettori e transazioni a Microsoft.Data.Sqlite tramite
-`RemoteSqlite.Engine`, la stessa libreria usata dal server. Le impostazioni del server
-(coda di scrittura, `ParallelSelect`, Avvia/Ferma, deduplicazione delle richieste, token)
-non si applicano perché il server non è coinvolto. I blocchi di righe usano il valore
-predefinito di 256 righe.
+In `Local` mode the provider opens no socket and does not contact the server: it passes commands,
+parameters, readers and transactions to Microsoft.Data.Sqlite through `RemoteSqlite.Engine`, the
+same library used by the server. Server settings (write queue, `ParallelSelect`, Start/Stop,
+request deduplication, tokens) do not apply because no server is involved. Row blocks use the
+default value of 256 rows.
 
-### Split delle query (client)
+### Query splitting (client)
 
-`UseQuerySplittingBehavior` è un'opzione di EF Core **lato client**: il server riceve solo il
-SQL già generato e non può attivarla. Puoi configurarla direttamente nella connection string,
-senza scrivere nulla nel DbContext:
+`UseQuerySplittingBehavior` is a **client-side** EF Core option: the server only receives the
+already generated SQL and cannot enable it. You can configure it directly in the connection
+string, without writing anything in the DbContext:
 
 ```
 Data Source=app.db;QuerySplitting=Split
-Transport=tcp;Server=miohost;Port=5555;Database=app.db;QuerySplitting=Split
+Transport=tcp;Server=myhost;Port=5555;Database=app.db;QuerySplitting=Split
 ```
 
-Valori: `Auto` (default, nessuna modifica), `Single` (`SingleQuery`), `Split` (`SplitQuery`).
-`UseRemoteSqlite()` legge la chiave e applica il comportamento in automatico; la chiave non
-viene passata a Microsoft.Data.Sqlite né al server. Per una singola query puoi comunque usare
-`.AsSplitQuery()`.
+Values: `Auto` (default, no change), `Single` (`SingleQuery`), `Split` (`SplitQuery`).
+`UseRemoteSqlite()` reads the key and applies the behaviour automatically; the key is not passed
+to Microsoft.Data.Sqlite or to the server. For a single query you can still use `.AsSplitQuery()`.
 
-## Uso lato client
+## Client-side usage
 
 ```csharp
 using System.Data.Common;
@@ -448,13 +446,13 @@ using RemoteSqlite;
 
 await using var connection = new RemoteSqliteConnection
 {
-    ConnectionString = "Transport=tcp;Server=miohost;Port=5555;Database=app.db;Token=xxxx"
+    ConnectionString = "Transport=tcp;Server=myhost;Port=5555;Database=app.db;Token=xxxx"
 };
 await connection.OpenAsync();
 
 await using var command = connection.CreateCommand();
 command.CommandText = "INSERT INTO Items (Name) VALUES ($name);";
-command.Parameters.AddWithValue("$name", "ciao");
+command.Parameters.AddWithValue("$name", "hello");
 await command.ExecuteNonQueryAsync();
 
 command.CommandText = "SELECT Id, Name FROM Items;";
@@ -465,7 +463,7 @@ while (await reader.ReadAsync())
 }
 ```
 
-Per aprire lo stesso file in locale basta usare la stringa SQLite originale:
+To open the same file locally just use the original SQLite string:
 
 ```csharp
 await using var connection = new RemoteSqliteConnection
@@ -475,13 +473,13 @@ await using var connection = new RemoteSqliteConnection
 await connection.OpenAsync();
 ```
 
-Per passare dal file locale al server remoto si cambia solo la connection string: il codice
-ADO.NET e quello EF Core restano identici.
+To switch from the local file to the remote server you only change the connection string:
+the ADO.NET and EF Core code stays identical.
 
 ### Entity Framework Core
 
-EF Core genera SQL ed esegue tutto tramite `DbConnection` / `DbCommand`. Per usare il pacchetto
-`RemoteSqlite.EntityFrameworkCore` basta `UseRemoteSqlite`:
+EF Core generates SQL and executes everything through `DbConnection` / `DbCommand`. To use the
+`RemoteSqlite.EntityFrameworkCore` package you only need `UseRemoteSqlite`:
 
 ```csharp
 using RemoteSqlite.EntityFrameworkCore;
@@ -489,38 +487,37 @@ using RemoteSqlite.EntityFrameworkCore;
 protected override void OnConfiguring(DbContextOptionsBuilder options)
 {
     options.UseRemoteSqlite(
-        "Transport=tcp;Server=miohost;Port=5555;Database=app.db");
+        "Transport=tcp;Server=myhost;Port=5555;Database=app.db");
 }
 ```
 
-Il metodo configura `UseSqlite` con una `RemoteSqliteConnection` e sostituisce
-`IRelationalDatabaseCreator` con `RemoteSqliteDatabaseCreator`, che non fa cast a
-`SqliteConnection`. Di conseguenza funzionano:
+The method configures `UseSqlite` with a `RemoteSqliteConnection` and replaces
+`IRelationalDatabaseCreator` with `RemoteSqliteDatabaseCreator`, which does not cast to
+`SqliteConnection`. As a result, the following work:
 
-- `EnsureCreatedAsync()` (verificato anche su connessioni ripetute);
-- `SaveChanges` e le query LINQ (filtri, join, ordinamenti, proiezioni, paginazione);
-- le migrazioni con `MigrateAsync()`;
-- TCP, named pipe e modalità locale (`Data Source=app.db` oppure `Transport=Local;...`).
+- `EnsureCreatedAsync()` (verified also on repeated connections);
+- `SaveChanges` and LINQ queries (filters, joins, orderings, projections, pagination);
+- migrations with `MigrateAsync()`;
+- TCP, named pipe and local mode (`Data Source=app.db` or `Transport=Local;...`).
 
-`EnsureDeletedAsync()` elimina il file solo in modalità locale; con TCP e named pipe resta
-non supportato perché il file appartiene al server.
+`EnsureDeletedAsync()` deletes the file only in local mode; with TCP and named pipe it remains
+unsupported because the file belongs to the server.
 
-Esempi funzionanti: `SqlTest/Program.cs`, `samples/RemoteSqlite.EfCoreClient` e
-`samples/RemoteSqlite.EfCoreServerClient` (quest'ultimo usa `UseRemoteSqlite()`).
-Il provider EF per SQLite può ancora fare cast a `SqliteConnection` per funzioni specifiche
-(funzioni definite dall'utente, estensioni): in quel caso vanno disattivate.
+Working examples: `SqlTest/Program.cs`, `samples/RemoteSqlite.EfCoreClient` and
+`samples/RemoteSqlite.EfCoreServerClient` (the latter uses `UseRemoteSqlite()`).
+The EF provider for SQLite can still cast to `SqliteConnection` for specific functions
+(user-defined functions, extensions): in that case they must be disabled.
 
-## Note sulle scelte di implementazione
+## Notes on implementation choices
 
-- Ogni sessione ha il proprio task e la propria `SqliteConnection`; il `DatabaseManager` del
-  database possiede la coda, i flag e le statistiche. Le scritture passano sempre dalla coda;
-  le letture la bypassano quando `ParallelSelect` è attivo, e vengono accodate quando no.
-  Il flag viene letto al momento della richiesta, quindi le richieste in corso non sono toccate
-  da una modifica.
-- Il server determina se un comando è una scrittura controllando che non inizi con
-  `SELECT`, `EXPLAIN`, `PRAGMA` o `WITH`. Per le query `WITH ... INSERT/UPDATE/DELETE` il
-  comando viene quindi messo in coda come scrittura (scelta conservativa).
-- I blocchi di righe vengono costruiti sul server e inviati in sequenza; il client li raccoglie
-  tutti prima di restituire il reader, così il gate della connessione viene liberato subito e
-  EF Core può tenere aperto un reader mentre esegue le query figlie di uno split query.
-- I valori sono taggati: `null`, interi, reali, testo, blob in base64, date ISO 8601 e booleani.
+- Each session has its own task and its own `SqliteConnection`; the database's `DatabaseManager`
+  owns the queue, flags and statistics. Writes always go through the queue; reads bypass it when
+  `ParallelSelect` is active, and are queued when it is not. The flag is read at request time,
+  so in-flight requests are not affected by a change.
+- The server decides whether a command is a write by checking that it does not start with
+  `SELECT`, `EXPLAIN`, `PRAGMA` or `WITH`. For `WITH ... INSERT/UPDATE/DELETE` queries the
+  command is therefore queued as a write (a conservative choice).
+- Row blocks are built on the server and sent in sequence; the client collects them all before
+  returning the reader, so the connection gate is released immediately and EF Core can keep a
+  reader open while executing the child queries of a split query.
+- Values are tagged: `null`, integers, reals, text, base64 blobs, ISO 8601 dates and booleans.
