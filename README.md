@@ -181,7 +181,7 @@ Da riga di comando, in alternativa:
 
 ```bash
 dotnet nuget add source <cartella-assoluta-di-packages> -n LocalPackages
-dotnet add package RemoteSqlite --version 1.0.2 -s LocalPackages
+dotnet add package RemoteSqlite --version 1.1.0 -s LocalPackages
 ```
 
 Oppure singolarmente:

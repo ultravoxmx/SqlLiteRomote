@@ -11,7 +11,7 @@
   <PropertyGroup>
     <IsPackable>true</IsPackable>
     <PackageId>RemoteSqlite.Server</PackageId>
-    <Version>1.0.2</Version>
+    <Version>1.1.0</Version>
     <Authors>RemoteSqlite</Authors>
     <Description>Worker service that exposes a local SQLite database over TCP to RemoteSqlite clients.</Description>
     <PackageTags>sqlite;remote;worker;service</PackageTags>

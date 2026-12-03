@@ -10,7 +10,7 @@
   <PropertyGroup>
     <IsPackable>true</IsPackable>
     <PackageId>RemoteSqlite.EntityFrameworkCore</PackageId>
-    <Version>1.0.2</Version>
+    <Version>1.1.0</Version>
     <Authors>RemoteSqlite</Authors>
     <Description>EF Core integration for RemoteSqlite: replaces the SQLite database creator so EnsureCreated and migrations work over the remote connection.</Description>
     <PackageTags>sqlite;efcore;remote;ado.net</PackageTags>
