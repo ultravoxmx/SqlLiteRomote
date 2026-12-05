@@ -34,6 +34,9 @@ To integrate RemoteSQLite into an existing project with the help of an AI, follo
 The network protocol is documented in [`docs/PROTOCOL.md`](docs/PROTOCOL.md): framing, envelope,
 messages, transactions, value encoding and authorization tokens.
 
+The HTTP/JSON API for non-.NET clients (Python, JavaScript/TypeScript, Go, Java, PHP, ...) is
+documented in [`docs/API.md`](docs/API.md).
+
 **Your application's path: EF Core → RemoteSqlite → Server → ADO.NET → SQLite**
 
 ![Application integration](docs/application-integration.svg)
