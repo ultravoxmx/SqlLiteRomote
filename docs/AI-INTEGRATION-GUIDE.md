@@ -229,8 +229,9 @@ Run these checks before declaring the work done:
   The default quota is three databases per user. Do not bypass these checks in client code.
 - Results are materialized in the client before the reader is returned, so EF Core split queries
   can keep a parent reader open while running child queries. Do not restore a single-reader gate.
-- The Windows installer (WiX v3) is present but currently has a known issue registering the
-  Windows service during a silent install. Do not spend time on it unless the user asks.
+- The same `RemoteSqlite.Server.exe` runs as a console or as a Windows service (`UseWindowsService`).
+  Besides the WiX installer, an elevated `remotesqlite-server --install-service` registers the
+  service without the MSI; see the README. Do not add a second service project.
 
 ## 9. Minimal working example to copy
 

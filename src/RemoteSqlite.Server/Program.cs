@@ -2,6 +2,8 @@ using System.Net;
 using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
+using System.Text.Json;
+using System.Text.Json.Nodes;
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
@@ -11,6 +13,14 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Hosting.WindowsServices;
 using RemoteSqlite.Security;
 using RemoteSqlite.Server;
+
+// Service management runs before any configuration is loaded: installing or removing the
+// service must work even when appsettings.json is not complete yet.
+if (args.Any(argument => argument is "--install-service" or "--uninstall-service"
+    or "--start-service" or "--stop-service" or "--service-status"))
+{
+    return WindowsServiceCommands.Run(args);
+}
 
 var builder = WebApplication.CreateBuilder(new WebApplicationOptions
 {
@@ -183,7 +193,14 @@ app.MapPost("/account/logout", async (HttpContext context) =>
     context.Response.Redirect("/login");
 });
 
-await app.RunAsync();
+try
+{
+    await app.RunAsync();
+}
+catch (OperationCanceledException) when (app.Lifetime.ApplicationStopping.IsCancellationRequested)
+{
+    // WindowsServiceLifetime can surface the SCM shutdown cancellation here. It is a normal stop.
+}
 return 0;
 
 static int RunCertificateCommand(
@@ -260,6 +277,21 @@ static int RunCertificateCommand(
             }
         }
 
+        if (report.Validation?.IsValid != false)
+        {
+            if (args.Contains("--setup-certificate"))
+            {
+                // The MSI does the same; without it a manually installed server has no way to
+                // find the exported PFX, and the service never reaches the Running state.
+                WindowsServiceCommands.PersistCertificatePassword();
+                UpdateCertificateConfiguration(setupOptions.PfxPath);
+            }
+            else if (args.Contains("--remove-certificate"))
+            {
+                UpdateCertificateConfiguration(null);
+            }
+        }
+
         return report.Validation?.IsValid == false ? 1 : 0;
     }
     catch (Exception exception)
@@ -267,6 +299,28 @@ static int RunCertificateCommand(
         Console.Error.WriteLine($"Certificate command failed: {exception.Message}");
         return 1;
     }
+}
+
+static void UpdateCertificateConfiguration(string? certificatePath)
+{
+    string path = Path.Combine(AppContext.BaseDirectory, "appsettings.json");
+    if (!File.Exists(path))
+    {
+        Console.Error.WriteLine($"Warning: appsettings.json was not found at '{path}'.");
+        return;
+    }
+
+    JsonNode? root = JsonNode.Parse(File.ReadAllText(path));
+    JsonObject admin = root?["Admin"] as JsonObject ?? new JsonObject();
+    admin["CertificatePath"] = certificatePath ?? string.Empty;
+    if (certificatePath is not null)
+    {
+        admin["CertificateThumbprint"] = string.Empty;
+    }
+
+    root ??= new JsonObject();
+    root["Admin"] = admin;
+    File.WriteAllText(path, root.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
 }
 
 static string? GetArg(string[] args, string name)

@@ -34,7 +34,18 @@ public sealed class RemoteSqliteListener
     public Task StartAsync(CancellationToken cancellationToken)
     {
         var listener = new TcpListener(IPAddress.Parse(_options.BindAddress), _options.Port);
-        listener.Start();
+        try
+        {
+            listener.Start();
+        }
+        catch (SocketException exception) when (exception.SocketErrorCode == SocketError.AddressAlreadyInUse)
+        {
+            throw new IOException(
+                $"TCP port {_options.Port} on {_options.BindAddress} is already in use by another process. "
+                + "Close the other RemoteSqlite.Server instance before starting this one.",
+                exception);
+        }
+
         _listener = listener;
         BoundPort = ((IPEndPoint)listener.LocalEndpoint).Port;
 

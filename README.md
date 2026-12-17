@@ -264,8 +264,10 @@ remotesqlite-server --remove-certificate
 
 `--setup-certificate` is idempotent: it reuses a still-valid managed certificate, otherwise it
 creates a new one, stores it in `LocalMachine\My`, exports a PFX and a public `.crt` with
-restrictive ACLs, and installs local trust. Only certificates registered by RemoteSqlite are
-ever reused or removed. The PFX password is read exclusively from the
+restrictive ACLs, and installs local trust. It also writes the PFX path into
+`Admin:CertificatePath` in `appsettings.json` and copies the password to the machine
+environment, so the same setup works for both the console and the Windows service. Only
+certificates registered by RemoteSqlite are ever reused or removed. The PFX password is read exclusively from the
 `REMOTESQLITE_CERTIFICATE_PASSWORD` environment variable: it is never stored in `appsettings.json`,
 passed as a command-line argument, or written to logs.
 
@@ -328,6 +330,40 @@ files into `Components.g.wxs`, builds the MSI with `msbuild`, and copies the res
 `installer/artifacts/RemoteSqliteServerSetup.msi`. Run the MSI elevated. To target additional
 DNS names or IPs (Profile B), extend the `setup` custom action in `Product.wxs` with extra
 `--endpoint` arguments and remove `--no-trust` only for local installations.
+
+### Run as a Windows service (without the MSI)
+
+The same `RemoteSqlite.Server.exe` is both a console app and a Windows service. `Program.cs` calls
+`UseWindowsService()` on Windows: when the executable is started by the Service Control Manager
+there is no console window, and closing a terminal does not stop the server. The console remains
+the normal mode for development (`dotnet run --project src/RemoteSqlite.Server/...`).
+
+From an **elevated** terminal, with the server published:
+
+```powershell
+# 1. Create the HTTPS certificate. The password is read only from the environment variable.
+$env:REMOTESQLITE_CERTIFICATE_PASSWORD = "<choose-a-password>"
+remotesqlite-server --setup-certificate
+
+# 2. Register the service, configure auto-start and start it.
+remotesqlite-server --install-service
+
+# 3. Check the result.
+remotesqlite-server --service-status
+```
+
+Other commands: `--start-service`, `--stop-service`, `--uninstall-service`.
+
+`--install-service` reconfigures an existing `RemoteSqlite Server` service when its executable is a
+RemoteSqlite one; it refuses to overwrite a service with the same name that belongs to another
+product. It also copies the certificate password to the machine environment so that the service
+can read the PFX at startup. The certificate itself is managed only by `--setup-certificate`,
+`--certificate-info` and `--remove-certificate` (or by the MSI); `--uninstall-service` removes
+only the service and leaves the certificate and files in place.
+
+If the service fails to start, check **Event Viewer → Windows Logs → Application** for
+`RemoteSqlite.Server` errors. The most common causes are a missing certificate or a missing
+`REMOTESQLITE_CERTIFICATE_PASSWORD`.
 
 - If `Admin:Username` and `Admin:Password` are set, they are used to create the first
   user. Otherwise a random password is generated at first startup and printed to the logs
